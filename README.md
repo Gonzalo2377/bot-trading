@@ -54,6 +54,7 @@ node src/descargar_1m.js     # velas de 1 minuto de las 6 criptos más líquidas
 node src/buscar_minutos.js   # estrategias de 1 y 5 minutos con 4 niveles de comisiones (incluido cero)
 node src/pruebas_informe.js   # comisiones realistas, compras y ventas por separado, filtro diario de BTC, salidas que siguen al precio, límites de riesgo
 node src/pruebas_lentas.js    # compras con velas de 4h y diarias con comisiones realistas
+node src/backtest_actual.js      # backtest del bot tal y como está ahora (2023–hoy, años, meses, rachas)
 node src/ultimos_dias.js      # qué habría hecho el bot en los últimos 60 días con las reglas de ahora (precios recién descargados)
 node src/pruebas_metatrader.js  # ideas de los bots de MetaTrader (Turtle, stop a la entrada, rachas malas...) probadas en este bot
 node src/retraso.js            # cuánto cuesta entrar 7, 15 o 30 minutos tarde tras cada señal (la nube revisa cada hora)
