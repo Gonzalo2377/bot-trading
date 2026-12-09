@@ -86,6 +86,8 @@ node src/pruebas_cortas.js       # efectos de velas cortas publicados (momento i
 
 ## El bot en la nube (gratis, 24/7)
 
+Panel en directo: https://gonzalo2377.github.io/bot-trading/
+
 GitHub ejecuta el bot cada hora (`.github/workflows/bot.yml`) y publica el panel en GitHub Pages.
 Cada pasada vuelve a simular desde el día de arranque (`nube/inicio.json`, se crea solo la primera vez)
 con las velas reales de Binance, así que equivale a un bot encendido sin parar. Dinero ficticio, sin claves.
