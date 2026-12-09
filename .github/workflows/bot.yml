@@ -4,7 +4,9 @@ name: Bot cada hora
 
 on:
   schedule:
-    - cron: '7 * * * *'   # a los 7 minutos de cada hora (UTC); GitHub a veces lo retrasa unos minutos
+    # Dos veces por hora y lejos de las en punto (a esas horas GitHub va saturado y a veces se salta tareas).
+    # Si una pasada no llega no se pierde nada: cada pasada recalcula todo desde el día de arranque.
+    - cron: '17,47 * * * *'
   workflow_dispatch:        # botón "Run workflow" para lanzarlo a mano
 
 concurrency:
