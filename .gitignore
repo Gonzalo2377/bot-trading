@@ -1,0 +1,9 @@
+# Solo se sube el código del bot. Los datos descargados (cientos de MB) y los resultados se quedan en el ordenador.
+data/
+docs/
+resultados/
+reports/
+research_notes/
+.claude/
+node_modules/
+*.tmp

@@ -1,0 +1,47 @@
+# El bot en la nube: cada hora hace una pasada con precios reales (dinero ficticio)
+# y publica el panel en GitHub Pages. No usa claves ni toca dinero de verdad.
+name: Bot cada hora
+
+on:
+  schedule:
+    - cron: '7 * * * *'   # a los 7 minutos de cada hora (UTC); GitHub a veces lo retrasa unos minutos
+  workflow_dispatch:        # botón "Run workflow" para lanzarlo a mano
+
+permissions:
+  contents: write   # para el latido diario (que GitHub no apague la tarea por inactividad)
+  pages: write
+  id-token: write
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+jobs:
+  pasada:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pasada del bot
+        run: node src/simulador.js --nube
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - name: Publicar el panel
+        id: publicar
+        uses: actions/deploy-pages@v4
+      - name: Guardar el día de arranque (solo la primera vez) y el latido diario
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$(date -u +%H)" = "00" ] || [ -n "$(git status --porcelain nube)" ]; then
+            date -u +%FT%TZ > nube/latido.txt
+            git add nube
+            git commit -m "Latido del bot $(date -u +%F)" && git push || true
+          fi

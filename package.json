@@ -1,0 +1,11 @@
+{
+  "name": "bot-trading",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Laboratorio de bot de trading: datos, backtester con costes reales y reglas de riesgo",
+  "scripts": {
+    "datos": "node src/download.js",
+    "backtest": "node src/run.js"
+  }
+}
