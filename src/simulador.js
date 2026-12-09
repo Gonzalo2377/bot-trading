@@ -460,6 +460,11 @@ async function runCloud() {
     step(t, t >= start);
     if (t >= start && Math.floor(t / TF_MS[TF]) % 4 === 0) trader.sampleEquity();
   }
+  // Último precio de cada moneda (en la primera hora aún no ha pasado ninguna vela operable y faltaría)
+  for (const m of markets) {
+    const last = m.candles.at(-1);
+    if (!trader.prices.has(m.sym)) trader.prices.set(m.sym, { price: last.c, t: last.t, candleT: last.t });
+  }
   trader.now = Math.max(start, end + TF_MS[TF]);
   trader.sampleEquity();
 
