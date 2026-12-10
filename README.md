@@ -61,6 +61,8 @@ node src/retraso.js            # cuánto cuesta entrar 7, 15 o 30 minutos tarde 
 node src/pruebas_cortas.js       # efectos de velas cortas publicados (momento intradía, horas buenas) con costes
 node src/descargar_activos.js   # precios diarios de bolsas, metales, energía, agrícolas, bonos, divisas y grandes empresas
 node src/mas_activos.js         # la misma idea en esos mercados, con más criptos y mezclando con el bot cripto
+node src/criptos_una_a_una.js   # cada cripto por separado; elige con 2023–24 y prueba a ciegas en 2025–hoy
+node src/flujo.js               # ¿ayuda el volumen de compras/ventas agresivas (flujo comprador) de Binance?
 ```
 
 ## Qué hay en cada archivo
