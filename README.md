@@ -63,6 +63,7 @@ node src/descargar_activos.js   # precios diarios de bolsas, metales, energía, 
 node src/mas_activos.js         # la misma idea en esos mercados, con más criptos y mezclando con el bot cripto
 node src/criptos_una_a_una.js   # cada cripto por separado; elige con 2023–24 y prueba a ciegas en 2025–hoy
 node src/flujo.js               # ¿ayuda el volumen de compras/ventas agresivas (flujo comprador) de Binance?
+node src/rotacion.js            # ¿rotar cada mes hacia las criptos o los grupos que mejor van?
 ```
 
 ## Qué hay en cada archivo
