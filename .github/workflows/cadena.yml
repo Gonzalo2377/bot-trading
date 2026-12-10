@@ -1,0 +1,41 @@
+# Despertador del bot. Las tareas programadas de GitHub (schedule) llegan tarde o no llegan
+# (en un día lanzó 1 de 40), así que esta cadena se relanza sola:
+#   espera ~25 min en el entorno "espera" (sin gastar minutos) -> lanza una pasada del bot -> se relanza a sí misma.
+# El entorno "espera" necesita un "Wait timer" de 25 minutos (Settings -> Environments -> espera).
+# Si no lo tiene, la cadena se para sola en vez de lanzarse en bucle.
+name: Cadena (despertador)
+
+on:
+  workflow_dispatch:        # botón "Run workflow" para (re)arrancar la cadena
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cadena.yml']
+  schedule:
+    - cron: '23 */4 * * *'  # por si la cadena se rompe, la rearranca (si GitHub lo lanza)
+
+concurrency:
+  group: cadena
+  cancel-in-progress: true  # nunca hay dos cadenas a la vez
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: espera
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Lanzar una pasada del bot y la siguiente espera
+        run: |
+          creada=$(gh api "repos/$GH_REPO/actions/runs/${{ github.run_id }}" --jq .created_at)
+          min=$(( ( $(date -u +%s) - $(date -u -d "$creada" +%s) ) / 60 ))
+          echo "Esperó $min minutos"
+          gh workflow run bot.yml --ref main
+          if [ "$min" -lt 15 ]; then
+            echo "El entorno 'espera' no tiene el Wait timer de 25 minutos: la cadena se para para no ir en bucle."
+            exit 0
+          fi
+          gh workflow run cadena.yml --ref main
