@@ -306,6 +306,32 @@
   /* Avisos y tooltip */
   .alert { margin-top: 16px; padding: 11px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-text); font-weight: 600; display:flex; gap: 10px; align-items:center; }
   .alert.bad { background: var(--bad-soft); color: var(--bad-text); }
+  /* Gráfico de una moneda */
+  .rrow:not(.head) { cursor: pointer; }
+  .rrow:not(.head):hover { background: var(--surface-2); }
+  .rrow:not(.head):hover .coin .nm, .pos-h:hover .nm { color: var(--accent); }
+  .rrow:not(.head):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pos-h { cursor: pointer; }
+  .cm-back { position: fixed; inset: 0; z-index: 40; background: rgba(5,8,14,.55); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .cm-back.on { display: flex; animation: cmIn .18s ease-out; }
+  @keyframes cmIn { from { opacity: 0; } }
+  .cm { width: min(1040px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 16px 18px 14px; }
+  .cm-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cm-h .grow { flex: 1; min-width: 150px; }
+  .cm-h .nm { font-weight: 700; font-size: 17px; }
+  .cm-h .fn { font-size: 12.5px; color: var(--text-2); }
+  .cm-px { text-align: right; font-size: 20px; font-weight: 700; line-height: 1.15; }
+  .cm-px small { display: block; font-size: 12px; font-weight: 600; }
+  .cm-close { border: 0; background: var(--surface-2); color: var(--text-2); width: 34px; height: 34px; border-radius: 10px; cursor: pointer; display: grid; place-items: center; }
+  .cm-close:hover { color: var(--text); }
+  #cmChart { height: min(430px, 58vh); margin-top: 12px; position: relative; touch-action: pan-y; }
+  #cmChart svg { display: block; }
+  .cm-leg { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+  .cm-leg span { display: inline-flex; align-items: center; gap: 6px; }
+  .cm-leg i { display: inline-block; width: 16px; border-top: 2px dashed currentColor; }
+  .cm-leg i.solid { border-top-style: solid; }
+  .cm-note { font-size: 12px; color: var(--text-3); margin-top: 6px; }
+  @media (max-width: 520px) { .cm { padding: 12px; } .cm-px { font-size: 17px; } }
   #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 11px; font-size: 12.5px; max-width: 280px; box-shadow: 0 10px 30px rgba(0,0,0,.35); opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s; }
   #tip.on { opacity: 1; transform: none; }
   #tip .tv { font-size: 15px; font-weight: 700; }
@@ -433,6 +459,20 @@
   <footer>Simulación con dinero ficticio y precios reales de Binance. No es asesoramiento de inversión.</footer>
 </main>
 
+<div class="cm-back" id="cmBack" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="card cm">
+    <div class="cm-h">
+      <span id="cmAva"></span>
+      <div class="grow"><div class="nm" id="cmTitle"></div><div class="fn" id="cmSub"></div></div>
+      <div class="cm-px num" id="cmPx"></div>
+      <div class="seg" id="cmTf"><button data-tf="1h">1 h</button><button data-tf="4h" class="on">4 h</button><button data-tf="1d">1 día</button></div>
+      <button class="cm-close" id="cmClose" aria-label="Cerrar el gráfico"></button>
+    </div>
+    <div id="cmChart"></div>
+    <div class="cm-leg" id="cmLeg"></div>
+    <div class="cm-note" id="cmNote"></div>
+  </div>
+</div>
 <div id="tip" role="tooltip"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -836,6 +876,7 @@ function renderPositions(s) {
     el.innerHTML = `<div class="pos-h"></div><div class="range"><span class="entry"></span><span class="now-m"></span></div><div class="range-l"></div>`;
     return el;
   }, (el, p) => {
+    const ph = el.querySelector('.pos-h'); if (ph.dataset.sym !== p.sym) { ph.dataset.sym = p.sym; ph.title = 'Ver el gráfico de ' + short(p.sym); }
     const d = p.side === 'short' ? -1 : 1;
     const toStop = -(p.risk || Math.abs(p.entry - p.stop) * (p.qty || 0));
     const rr = p.tp != null ? Math.abs(p.tp - p.entry) / Math.abs(p.entry - p.stop) : null;
@@ -874,6 +915,7 @@ function renderRadar(s) {
     const st = v.op ? (v.op.side === 'short' ? '<span class="st short">Vendido en corto</span>' : '<span class="st long">Comprado</span>') : v.pending ? '<span class="st pend">Entrando…</span>' : v.nearBuy ? '<span class="st near">Cerca de comprar</span>' : v.nearSell ? '<span class="st near">Cerca de vender</span>' : '<span class="st">Vigilando</span>';
     setHTML(el.children[3], st);
     el.classList.toggle('hl', !!(v.op || v.pending));
+    if (el.dataset.sym !== v.sym) { el.dataset.sym = v.sym; el.tabIndex = 0; el.title = 'Ver el gráfico de ' + short(v.sym); }
   });
   setText($('moreBtn'), radarAll ? 'Ver solo las 6 más cercanas' : `Ver las ${sorted.length} monedas`);
 }
@@ -1055,8 +1097,194 @@ function render(s) {
   s._btcUp = rb ? !rb.btcDown : s.context?.btcUp ?? null;
   renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderSteps(s);
   renderPositions(s); renderRadar(s); renderHistory(s); renderFeed(s); renderBrain(s);
+  if (cm.sym) renderCoin();
   if (firstRender) { renderHow(s); firstRender = false; }
 }
+
+// ---------- Gráfico de una moneda (velas reales de Binance + lo que hace el bot) ----------
+const TFMS = { '1h': H1, '4h': H4, '1d': DAY };
+const SHOW = 140, WARM = 200; // velas a la vista y velas extra para calcular la media de 200
+const cm = { sym: null, tf: '4h', candles: [], loading: false, at: 0, err: false, back: null };
+function openCoin(sym, from) {
+  cm.sym = sym; cm.candles = []; cm.err = false; cm.back = from || null;
+  $('cmBack').classList.add('on'); document.body.style.overflow = 'hidden';
+  $('cmClose').innerHTML = I(ICON.x, 18);
+  loadCoin(); renderCoin(); $('cmClose').focus();
+}
+function closeCoin() {
+  if (!cm.sym) return;
+  cm.hover = null;
+  cm.sym = null; $('cmBack').classList.remove('on'); document.body.style.overflow = ''; hideTip();
+  cm.back?.focus?.();
+}
+async function loadCoin() {
+  const sym = cm.sym, tf = cm.tf, tfm = TFMS[tf];
+  if (!sym || !S) return;
+  cm.loading = true; cm.at = Date.now();
+  // En directo y en la nube: hasta ahora. En la repetición: solo velas ya cerradas en la hora simulada (nada del futuro).
+  const end = isLive() ? '' : '&endTime=' + (Math.floor(clockNow() / tfm) * tfm - 1);
+  try {
+    const rows = await (await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${tf}&limit=${SHOW + WARM}${end}`)).json();
+    if (sym !== cm.sym || tf !== cm.tf) return;
+    if (!Array.isArray(rows)) throw new Error('sin datos');
+    cm.candles = rows.map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
+    cm.err = false;
+  } catch { if (sym === cm.sym) cm.err = true; }
+  cm.loading = false;
+  if (sym === cm.sym) renderCoin();
+}
+// Velas a pintar: las descargadas + la vela en curso con el último precio que tiene el panel
+function coinCandles() {
+  const tfm = TFMS[cm.tf], a = cm.candles.slice();
+  const p = S?.prices?.[cm.sym]?.price;
+  if (!a.length || p == null) return a;
+  const cur = Math.floor(clockNow() / tfm) * tfm, last = a.at(-1);
+  if (last.t < cur) a.push({ t: cur, o: last.c, h: Math.max(last.c, p), l: Math.min(last.c, p), c: p, live: true });
+  else if (last.t === cur) a[a.length - 1] = { ...last, c: p, h: Math.max(last.h, p), l: Math.min(last.l, p), live: true };
+  return a;
+}
+function renderCoin() {
+  if (!cm.sym || !S) return;
+  const sym = cm.sym, tfm = TFMS[cm.tf], v = (S._views || []).find((x) => x.sym === sym) || marketView(S, sym);
+  const all = coinCandles();
+  // Si faltan velas (pasó el tiempo), se vuelven a pedir, como mucho cada 4 s
+  if (!cm.loading && Date.now() - cm.at > 4000 && (!all.length && !cm.err || all.length && all.at(-1).t < Math.floor(clockNow() / tfm) * tfm - tfm)) loadCoin();
+  const op = S.positions.find((x) => x.sym === sym);
+  const ch = v.series?.chg24;
+  setHTML($('cmAva'), ava(sym));
+  setText($('cmTitle'), short(sym));
+  setHTML($('cmSub'), `${esc(fullName(sym))} · ${op ? (op.side === 'short' ? '<b class="bad">Vendido en corto</b>' : '<b class="good">Comprado</b>') : v.pending ? 'Entrando…' : 'El bot la vigila'}`);
+  setHTML($('cmPx'), `${price(v.price ?? all.at(-1)?.c)}<small class="${tone(ch ?? 0)}">${ch == null ? '' : pct(ch) + ' 24 h'}</small>`);
+  const box = $('cmChart');
+  if (!all.length) { box.innerHTML = `<div class="empty-box" style="padding-top:120px">${cm.err ? '<b>No se pudo cargar el gráfico</b>Binance no responde. Se reintenta solo.' : 'Cargando velas de Binance…'}</div>`; setHTML($('cmLeg'), ''); setText($('cmNote'), ''); return; }
+
+  // Media de 200 velas (la tendencia que mira el bot, en velas de 4 h)
+  const closes = all.map((c) => c.c), ema = [];
+  const k = 2 / 201; let e = null;
+  closes.forEach((c, i) => { e = e == null ? c : c * k + e * (1 - k); ema.push(i >= WARM - 1 ? e : null); });
+  const c0 = Math.max(0, all.length - (box.clientWidth < 520 ? 70 : SHOW)), cs = all.slice(c0), emaS = ema.slice(c0);
+  const showEma = cm.tf === '4h';
+
+  // Niveles: los de la operación abierta o, si no hay, a qué precio entraría el bot
+  const r = S.radar?.[sym] || {}, lv = [];
+  if (op) {
+    lv.push({ v: op.entry, c: 'var(--text-2)', t: 'Entrada' }, { v: op.stop, c: 'var(--bad)', t: 'Stop' });
+    if (op.tp != null) lv.push({ v: op.tp, c: 'var(--good)', t: 'Objetivo' });
+  } else {
+    if (r.hh != null) lv.push({ v: r.hh, c: 'var(--good)', t: 'Compra si supera', opt: true });
+    if (S.strategy.short && r.ll != null) lv.push({ v: r.ll, c: 'var(--bad)', t: 'Corto si rompe', opt: true });
+  }
+  let lo = Math.min(...cs.map((c) => c.l)), hi = Math.max(...cs.map((c) => c.h));
+  const span = hi - lo;
+  for (const l of lv) { l.in = !l.opt || (l.v > lo - span * 0.35 && l.v < hi + span * 0.35); if (l.in) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); } }
+  if (showEma) for (const x of emaS) if (x != null && x > lo - span * 0.35 && x < hi + span * 0.35) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  const pad = (hi - lo) * 0.06 || hi * 0.01; lo -= pad; hi += pad;
+
+  const W = Math.max(300, box.clientWidth), H = box.clientHeight || 400;
+  const L = 6, R = W < 500 ? 62 : 78, T = 8, B = 24;
+  const step = (W - L - R) / cs.length, bw = Math.max(1, Math.min(14, step * 0.68));
+  const t0 = cs[0].t;
+  const xi = (i) => L + (i + 0.5) * step;
+  const xt = (t) => L + ((t - t0) / tfm + 0.5) * step;
+  const y = (p) => T + (1 - (p - lo) / (hi - lo)) * (H - T - B);
+  const ticks = niceTicks(lo, hi, 5).filter((p) => p > lo && p < hi);
+  let g = ticks.map((p) => `<line x1="${L}" x2="${W - R}" y1="${y(p).toFixed(1)}" y2="${y(p).toFixed(1)}" stroke="var(--grid)"/><text class="axis-t" x="${W - R + 8}" y="${(y(p) + 4).toFixed(1)}">${price(p)}</text>`).join('');
+  const nX = W < 500 ? 3 : 6;
+  for (let j = 0; j < nX; j++) {
+    const i = Math.round(((j + 0.5) * cs.length) / nX), t = cs[Math.min(i, cs.length - 1)].t;
+    g += `<text class="axis-t" x="${xi(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${cm.tf === '1d' ? dateShort(t) : cm.tf === '4h' ? dateShort(t) : dateShort(t) + ' ' + hhmm(t)}</text>`;
+  }
+  // Velas
+  let cg = '';
+  cs.forEach((c, i) => {
+    const up = c.c >= c.o, col = up ? 'var(--good)' : 'var(--bad)', x = xi(i);
+    const yb = y(Math.max(c.o, c.c)), hb = Math.max(1, Math.abs(y(c.o) - y(c.c)));
+    cg += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y(c.h).toFixed(1)}" y2="${y(c.l).toFixed(1)}" stroke="${col}"/><rect x="${(x - bw / 2).toFixed(1)}" y="${yb.toFixed(1)}" width="${bw.toFixed(1)}" height="${hb.toFixed(1)}" rx="${bw > 4 ? 1.5 : 0}" fill="${col}"${c.live ? ' fill-opacity=".75"' : ''}/>`;
+  });
+  // Media de 200
+  let eg = '';
+  if (showEma) {
+    const pts = emaS.map((x, i) => (x == null ? null : [xi(i), y(x)])).filter(Boolean);
+    if (pts.length > 1) eg = `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" opacity=".85"/>`;
+  }
+  // Niveles con su etiqueta en el eje
+  let lg = '';
+  const tags = [];
+  for (const l of lv.filter((l) => l.in)) {
+    const yy = y(l.v);
+    lg += `<line x1="${L}" x2="${W - R}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${l.c}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    tags.push({ y: yy, bg: l.c, fg: '#fff', t: price(l.v) });
+  }
+  // Precio actual
+  const lp = cs.at(-1), ly = y(lp.c);
+  lg += `<line x1="${L}" x2="${W - R}" y1="${ly.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--text-3)" stroke-dasharray="1 3"/>`;
+  tags.push({ y: ly, bg: 'var(--text)', fg: 'var(--surface)', t: price(lp.c), now: true });
+  // Etiquetas del eje sin solaparse: se separan lo justo (19 px) manteniendo el orden
+  tags.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < tags.length; i++) tags[i].y = Math.max(tags[i].y, tags[i - 1].y + 19);
+  for (let i = tags.length - 1; i >= 0; i--) { const max = i === tags.length - 1 ? H - B : tags[i + 1].y - 19; if (tags[i].y > max) tags[i].y = max; }
+  const pg = tags.map((tg) => `<rect x="${W - R + 2}" y="${(tg.y - 9).toFixed(1)}" width="${R - 4}" height="18" rx="4" fill="${tg.bg}"/><text x="${W - R + 8}" y="${(tg.y + 4).toFixed(1)}" font-size="11" font-weight="700" fill="${tg.fg}" class="num">${tg.t}</text>`).join('');
+  // Las marcas del eje que quedan tapadas por una etiqueta se quitan
+  g = g.replace(/<text class="axis-t" x="[\d.]+" y="([\d.]+)">[^<]*<\/text>/g, (m, yy) => (tags.some((tg) => Math.abs(tg.y - (+yy - 4)) < 16) ? '' : m));
+  // Operaciones del bot en esta moneda
+  const tEnd = lp.t + tfm, inView = (t) => t >= t0 && t < tEnd;
+  const trades = S.trades.filter((x) => x.sym === sym && (inView(x.entryTime) || inView(x.exitTime)));
+  const mark = (t, p, side, kind, pnl) => {
+    const x = xt(Math.floor(t / tfm) * tfm), yy = y(p), col = kind === 'out' ? (pnl >= 0 ? 'var(--good)' : 'var(--bad)') : side === 'short' ? 'var(--bad)' : 'var(--good)';
+    if (kind === 'out') return `<circle cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="5" fill="var(--surface)" stroke="${col}" stroke-width="2.5"/>`;
+    const d = side === 'short' ? -1 : 1, by = yy + d * 15; // el triángulo apunta al precio de entrada desde abajo (compra) o desde arriba (corto)
+    return `<path d="M${x.toFixed(1)},${(yy + d * 4).toFixed(1)} L${(x - 6).toFixed(1)},${by.toFixed(1)} L${(x + 6).toFixed(1)},${by.toFixed(1)} Z" fill="${col}" stroke="var(--surface)" stroke-width="1.5"/>`;
+  };
+  let tg = '';
+  for (const x of trades) {
+    if (inView(x.entryTime) && inView(x.exitTime)) tg += `<line x1="${xt(Math.floor(x.entryTime / tfm) * tfm).toFixed(1)}" y1="${y(x.entry).toFixed(1)}" x2="${xt(Math.floor(x.exitTime / tfm) * tfm).toFixed(1)}" y2="${y(x.exit).toFixed(1)}" stroke="${x.pnl >= 0 ? 'var(--good)' : 'var(--bad)'}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+    if (inView(x.entryTime)) tg += mark(x.entryTime, x.entry, x.side, 'in');
+    if (inView(x.exitTime)) tg += mark(x.exitTime, x.exit, x.side, 'out', x.pnl);
+  }
+  if (op && inView(op.t)) tg += mark(op.t, op.entry, op.side, 'in');
+
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}${eg}${cg}${lg}${pg}${tg}
+    <line id="cmX" y1="${T}" y2="${H - B}" stroke="var(--text-3)" style="display:none"/>
+    <rect id="cmHit" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg>`;
+  const svg = box.querySelector('svg'), cx = svg.querySelector('#cmX');
+  const move = (ev) => {
+    cm.hover = { clientX: ev.clientX, clientY: ev.clientY };
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(cs.length - 1, Math.floor((((ev.clientX - rect.left) / rect.width) * W - L) / step)));
+    const c = cs[i], x = xi(i), chg = c.c / c.o - 1;
+    cx.style.display = ''; cx.setAttribute('x1', x); cx.setAttribute('x2', x);
+    const here = trades.flatMap((tr) => [
+      Math.floor(tr.entryTime / tfm) * tfm === c.t ? `<div>${tr.side === 'short' ? 'Vende en corto' : 'Compra'} a ${price(tr.entry)}</div>` : '',
+      Math.floor(tr.exitTime / tfm) * tfm === c.t ? `<div class="${tone(tr.pnl)}">Cierra a ${price(tr.exit)}: ${eur(tr.pnl, true, 2)}</div>` : '',
+    ]).join('') + (op && Math.floor(op.t / tfm) * tfm === c.t ? `<div>${op.side === 'short' ? 'Vende en corto' : 'Compra'} a ${price(op.entry)} (abierta)</div>` : '');
+    showTip(`<div class="tv">${price(c.c)} <span class="${tone(chg)}" style="font-size:12.5px">${pct(chg)}</span></div><div class="tl">${cm.tf === '1d' ? new Date(c.t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : dateTime(c.t)}${c.live ? ' · en curso' : ''}</div><div class="tl">Apertura ${price(c.o)} · Máx. ${price(c.h)} · Mín. ${price(c.l)}</div>${here}`, ev.clientX, ev.clientY);
+  };
+  const hit = svg.querySelector('#cmHit');
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
+  hit.addEventListener('pointerleave', () => { cm.hover = null; cx.style.display = 'none'; hideTip(); });
+  if (cm.hover) move(cm.hover); // al llegar un precio nuevo, la cruz se queda donde estaba el ratón
+
+  // Leyenda y nota
+  const leg = [];
+  if (showEma) leg.push(`<span style="color:var(--accent)"><i class="solid"></i><span style="color:var(--text-2)">Media de 200 velas: por encima, tendencia alcista</span></span>`);
+  for (const l of lv) leg.push(`<span style="color:${l.c}"><i></i><span style="color:var(--text-2)">${l.t} ${price(l.v)}${l.in ? '' : ` (fuera del gráfico, ${pct(l.v / lp.c - 1)})`}</span></span>`);
+  if (trades.length || op) leg.push(`<span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6,1 L11,11 L1,11Z" fill="var(--good)"/></svg>entra el bot</span><span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="none" stroke="var(--text-2)" stroke-width="2"/></svg>sale (verde gana, rojo pierde)</span>`);
+  setHTML($('cmLeg'), leg.join(''));
+  setText($('cmNote'), `Velas de ${cm.tf === '1d' ? '1 día' : cm.tf.replace('h', ' h')} de Binance${isLive() ? ', la última se mueve en vivo' : ', hasta la hora de la repetición'}. El bot decide con velas de 4 h.${!trades.length && !op ? ' Aún no ha operado esta moneda en este tramo.' : ''}`);
+}
+$('cmTf').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tf]'); if (!b || b.dataset.tf === cm.tf) return;
+  cm.tf = b.dataset.tf; cm.candles = []; cm.err = false;
+  for (const x of $('cmTf').children) x.classList.toggle('on', x === b);
+  renderCoin(); loadCoin();
+});
+$('cmClose').addEventListener('click', closeCoin);
+$('cmBack').addEventListener('click', (e) => { if (e.target === $('cmBack')) closeCoin(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeCoin();
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rrow[data-sym]')) { e.preventDefault(); openCoin(e.target.dataset.sym, e.target); }
+});
+new ResizeObserver(() => { if (cm.sym) renderCoin(); }).observe($('cmChart'));
 
 // ---------- Controles ----------
 document.addEventListener('click', (e) => {
@@ -1065,6 +1293,8 @@ document.addEventListener('click', (e) => {
   const r = e.target.closest('[data-r]');
   if (r) { range = r.dataset.r; for (const b of document.querySelectorAll('[data-r]')) b.classList.toggle('on', b === r); chartKey = ''; if (S) renderChart(S); }
   if (e.target.id === 'moreBtn') { radarAll = !radarAll; if (S) renderRadar(S); }
+  const coinEl = e.target.closest('.rrow[data-sym], .pos-h[data-sym]');
+  if (coinEl && !e.target.closest('.help')) openCoin(coinEl.dataset.sym, coinEl.closest('.rrow') || coinEl);
   const f = e.target.closest('[data-f]');
   if (f) { histFilter = f.dataset.f; for (const b of document.querySelectorAll('[data-f]')) b.classList.toggle('on', b === f); if (S) { $('tradesTbl').innerHTML = ''; renderHistory(S); } }
 });
