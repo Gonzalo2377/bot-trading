@@ -59,6 +59,8 @@ node src/ultimos_dias.js      # qué habría hecho el bot en los últimos 60 dí
 node src/pruebas_metatrader.js  # ideas de los bots de MetaTrader (Turtle, stop a la entrada, rachas malas...) probadas en este bot
 node src/retraso.js            # cuánto cuesta entrar 7, 15 o 30 minutos tarde tras cada señal (la nube revisa cada hora)
 node src/pruebas_cortas.js       # efectos de velas cortas publicados (momento intradía, horas buenas) con costes
+node src/descargar_activos.js   # precios diarios de bolsas, metales, energía, agrícolas, bonos, divisas y grandes empresas
+node src/mas_activos.js         # la misma idea en esos mercados, con más criptos y mezclando con el bot cripto
 ```
 
 ## Qué hay en cada archivo
