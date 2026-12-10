@@ -66,6 +66,7 @@ node src/flujo.js               # ¿ayuda el volumen de compras/ventas agresivas
 node src/rotacion.js            # ¿rotar cada mes hacia las criptos o los grupos que mejor van?
 node src/sesgo.js               # ¿cuánto es suerte? 12 criptos elegidas solo con datos de 2022 y 100 carteras al azar
 node src/rotacion_2meses.js     # revisar la lista cada 2 meses: quitar las que pierden y meter las que ganan
+node src/primera_vela.js        # ruptura de la primera vela (ORB) en Nueva York, Londres y Asia: cripto, oro, bolsa
 ```
 
 ## Qué hay en cada archivo
