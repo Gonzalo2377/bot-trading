@@ -8,6 +8,9 @@ on:
     # Si una pasada no llega no se pierde nada: cada pasada recalcula todo desde el día de arranque.
     - cron: '17,47 * * * *'
   workflow_dispatch:        # botón "Run workflow" para lanzarlo a mano
+  push:                     # y cada vez que se cambia el bot o el panel, para verlo publicado al momento
+    branches: [main]
+    paths: ['src/**', 'config.js', '.github/workflows/bot.yml']
 
 concurrency:
   group: bot

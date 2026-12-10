@@ -628,7 +628,8 @@ function connTick() {
     const age = Date.now() - (S.state.updated || 0);
     const ok = age < 2 * 36e5;
     $('connChip').className = 'chip ' + (ok ? 'ok' : 'off');
-    setText($('updated'), ok ? `Revisado ${age < 9e4 ? 'hace un momento' : 'hace ' + Math.round(age / 6e4) + ' min'}` : 'Sin pasadas desde hace ' + Math.round(age / 36e5) + ' h');
+    const when = age < 9e4 ? 'hace un momento' : age < 36e5 ? 'hace ' + Math.round(age / 6e4) + ' min' : 'hace ' + Math.round(age / 36e5) + ' h';
+    setText($('updated'), (window.livePrices?.() ? 'Precios en vivo · ' : '') + (ok ? 'bot revisado ' + when : 'el bot no pasa desde ' + when));
     renderNow(S);
     return;
   }
@@ -1080,8 +1081,53 @@ const onData = (data) => {
   setTimeout(flush, 300);
 };
 if (window.NUBE) {
-  // Página publicada (GitHub Pages): lee el estado que deja cada pasada del bot
-  const poll = () => fetch('estado.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then(onData).catch(() => {});
+  // Página publicada (GitHub Pages): el estado lo deja cada pasada del bot (cada media hora)
+  // y los precios llegan en directo desde Binance al navegador, segundo a segundo.
+  // Con esos precios se recalculan aquí el capital, las operaciones abiertas y el radar.
+  // Las decisiones (abrir, stop, objetivo) las toma el bot en su pasada, revisando todas las velas.
+  let base = null, wsOk = false, wsTimer = null;
+  const live = {}; // símbolo -> { price, chg24 }
+  window.livePrices = () => wsOk;
+  const overlay = (b) => {
+    if (!Object.keys(live).length) return b;
+    const s = { ...b, prices: { ...b.prices }, series: { ...b.series }, now: Math.max(b.now, Date.now()) };
+    const fee = b.settings?.feePct || 0;
+    let value = 0;
+    s.positions = b.positions.map((p) => {
+      const price = live[p.sym]?.price ?? p.price;
+      const v = p.side === 'short' ? p.qty * (2 * p.entry - price) : p.qty * price;
+      value += v;
+      return { ...p, price, pnl: v - p.qty * price * fee - (p.qty * p.entry + p.fee) + (p.realized || 0) };
+    });
+    s.equity = b.cash + value;
+    s.todayPnl = b.todayPnl + (s.equity - b.equity);
+    for (const [sym, x] of Object.entries(live)) {
+      s.prices[sym] = { ...(b.prices[sym] || {}), price: x.price };
+      const old = b.series?.[sym];
+      if (old) s.series[sym] = { spark: old.spark.concat([x.price]).slice(-73), chg24: x.chg24 ?? old.chg24 };
+    }
+    return s;
+  };
+  const redraw = () => { if (base) onData(overlay(base)); };
+  const connectLive = (symbols) => {
+    const streams = symbols.map((x) => x.toLowerCase() + '@miniTicker').join('/');
+    const ws = new WebSocket('wss://data-stream.binance.vision/stream?streams=' + streams);
+    ws.onopen = () => { wsOk = true; };
+    ws.onmessage = (ev) => {
+      const d = JSON.parse(ev.data).data;
+      if (!d || !d.s) return;
+      live[d.s] = { price: +d.c, chg24: +d.o ? +d.c / +d.o - 1 : null };
+      if (!wsTimer) wsTimer = setTimeout(() => { wsTimer = null; redraw(); }, 1000); // como mucho, una vez por segundo
+    };
+    ws.onclose = () => { wsOk = false; setTimeout(() => connectLive(symbols), 5000); };
+    ws.onerror = () => ws.close();
+  };
+  const poll = () => fetch('estado.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((b) => {
+    const first = !base;
+    base = b;
+    onData(overlay(b));
+    if (first && b.symbols?.length) connectLive(b.symbols);
+  }).catch(() => {});
   poll();
   setInterval(poll, 60_000);
 } else {
