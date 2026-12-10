@@ -15,7 +15,7 @@ on:
 
 concurrency:
   group: cadena
-  cancel-in-progress: true  # nunca hay dos cadenas a la vez
+  cancel-in-progress: false # la nueva espera a que acabe la anterior; como GitHub deja solo una en cola, nunca hay dos cadenas
 
 jobs:
   despertar:
