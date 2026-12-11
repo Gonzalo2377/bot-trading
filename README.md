@@ -73,6 +73,7 @@ node src/afinar_compras.js      # lo mismo con las compras, los huecos, el riesg
 node src/afinar_examen.js       # examen de los mejores con criptos que no se usaron para afinar
 node src/agresividad.js         # la barra de agresividad (niveles 1 a 10) y si conviene moverla según el mercado
 node src/franja.js              # recalcula la franja de "¿va como debería?" (nube/franja.json)
+node src/cada_hora.js          # ¿y si el bot mirara cada hora en vez de cada 4? (y cuánto depende el resultado de la hora del reloj)
 ```
 
 ## Qué hay en cada archivo
