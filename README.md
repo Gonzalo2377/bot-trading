@@ -72,6 +72,7 @@ node src/afinar_cortos.js       # afinar todos los ajustes de las ventas en cort
 node src/afinar_compras.js      # lo mismo con las compras, los huecos, el riesgo y el tamaño de vela
 node src/afinar_examen.js       # examen de los mejores con criptos que no se usaron para afinar
 node src/agresividad.js         # la barra de agresividad (niveles 1 a 10) y si conviene moverla según el mercado
+node src/franja.js              # recalcula la franja de "¿va como debería?" (nube/franja.json)
 ```
 
 ## Qué hay en cada archivo
@@ -97,6 +98,11 @@ node src/agresividad.js         # la barra de agresividad (niveles 1 a 10) y si 
 
 2. Paper trading (dinero ficticio) en tiempo real con las estrategias que aprueben.
 3. Dinero real pequeño, con tope máximo y reglas de apagado decididas antes de empezar.
+
+## Liga de bots y avisos en el móvil
+
+- **Liga** (`src/liga.js`): nueve versiones compiten en la nube desde la hora de `nube/liga.json`. Sus ajustes están escritos en ese archivo a propósito: no se tocan con la liga en marcha.
+- **Avisos** (`src/avisos.js`): con la app gratuita ntfy. En la app, suscríbete a un nombre inventado y difícil de adivinar; en GitHub, guarda ese mismo nombre en Settings → Secrets and variables → Actions → New repository secret, con el nombre `AVISOS_TEMA`. Para apagarlos, borra el secreto.
 
 ## El bot en la nube (gratis, 24/7)
 

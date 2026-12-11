@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: 24
       - name: Pasada del bot
+        env:
+          AVISOS_TEMA: ${{ secrets.AVISOS_TEMA }}   # opcional: avisos en el móvil con ntfy (ver README)
         run: node src/simulador.js --nube
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -40,7 +42,7 @@ jobs:
           if [ "$(date -u +%H)" = "00" ] || [ -n "$(git status --porcelain nube)" ]; then
             date -u +%FT%TZ > nube/latido.txt
             git add nube
-            git commit -m "Latido del bot $(date -u +%F)" && git push || true
+            git commit -m "Latido del bot $(date -u +%F)" && git pull -q --rebase && git push || true
           fi
 
   publicar:

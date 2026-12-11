@@ -19,6 +19,8 @@ import { Cerebro, describeSignal } from './cerebro.js';
 import { loadUniverse, makeStepper, prepare, decide } from './cartera.js';
 import { loadContext, downloadContext, contextLookup } from './contexto.js';
 import { keepAwake } from './despierto.js';
+import { jugarLiga, MONEDAS_LIGA } from './liga.js';
+import { avisar } from './avisos.js';
 
 const REPLAY = process.argv.includes('--repeticion');
 const CLOUD = process.argv.includes('--nube');
@@ -496,11 +498,32 @@ async function runCloud() {
   priceSeries = () => Object.fromEntries(markets.map((m) => [m.sym, seriesFrom(m.candles.slice(-72).map((x) => x.c))]));
 
   Object.assign(state, { status: 'en marcha', connected: true, updated: Date.now(), lastCandle: end, start });
+  try { franja = JSON.parse(await fs.readFile(path.join(CLOUD_DIR, 'franja.json'), 'utf8')); } catch {}
   for (const [lv, x] of accounts) {
     trader = x; level = lv;
     await fs.writeFile(path.join(DOCS, lv === BASE_LEVEL ? 'estado.json' : `nivel-${lv}.json`), payload());
   }
   trader = mainTrader; level = BASE_LEVEL;
+  // Liga de bots: empieza a la hora guardada en nube/liga.json. Si algo falla, el bot sigue igual.
+  try {
+    const ligaFile = path.join(CLOUD_DIR, 'liga.json');
+    let ligaStart;
+    try { ligaStart = JSON.parse(await fs.readFile(ligaFile, 'utf8')).start; } catch {
+      ligaStart = end + TF_MS[TF];
+      await fs.writeFile(ligaFile, JSON.stringify({ start: ligaStart, fecha: new Date(ligaStart).toISOString() }) + '\n');
+    }
+    const bySym = Object.fromEntries(markets.map((m) => [m.sym, m]));
+    for (const sym of MONEDAS_LIGA) if (!bySym[sym]) {
+      const candles = await fetchFrom(sym, start - 1500 * TF_MS[TF]);
+      bySym[sym] = { sym, candles, byTime: new Map(candles.map((x, i) => [x.t, i])) };
+    }
+    const liga = jugarLiga({ bySym, start: ligaStart, ctxAt, costs: { feePct: X.feePct, slippagePct: X.slippagePct }, nuevoCerebro: brainSaved ? () => { const b = newBrain(); b.load(JSON.parse(brainSaved)); return b; } : null });
+    await fs.writeFile(path.join(DOCS, 'liga.json'), JSON.stringify(liga));
+    console.log('Liga: ' + liga.bots.map((b) => `${b.nombre} ${b.equity.toFixed(2)} €`).join(' · '));
+  } catch (e) {
+    console.log('Liga: esta pasada no se pudo jugar (' + e.message + ')');
+  }
+  await avisar({ events: mainTrader.events, now: mainTrader.now, file: path.join(CLOUD_DIR, 'avisos.json') });
   // La página: el mismo panel, avisado de que lee el estado de un archivo en vez de hablar con el simulador
   const html = (await fs.readFile(path.join(ROOT, 'src', 'panel.html'), 'utf8')).replace('<script>', '<script>window.NUBE = true;</script>\n<script>');
   await fs.writeFile(path.join(DOCS, 'index.html'), html);
@@ -509,6 +532,7 @@ async function runCloud() {
 }
 
 // ---------- Panel web ----------
+let franja = null; // lo que es normal a los N días según las pruebas (nube/franja.json)
 let levelSummary = null; // en la nube: cómo va la cuenta de cada nivel de agresividad
 const panelHtml = await fs.readFile(path.join(ROOT, 'src', 'panel.html'), 'utf8');
 const clients = new Set();
@@ -533,6 +557,7 @@ const payload = () =>
     brain: brain?.summary() ?? null,
     context: contextNow(),
     aggr: { level, base: BASE_LEVEL, levels: levelSummary },
+    band: franja?.niveles?.[level] ? { d: franja.dias, ...franja.niveles[level] } : null,
     settings: { feePct: X.feePct, slippagePct: X.slippagePct, riskPct: trader.riskPct, killSwitchPct: S.killSwitchPct },
   });
 

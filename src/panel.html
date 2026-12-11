@@ -306,6 +306,26 @@
   /* Avisos y tooltip */
   .alert { margin-top: 16px; padding: 11px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-text); font-weight: 600; display:flex; gap: 10px; align-items:center; }
   .alert.bad { background: var(--bad-soft); color: var(--bad-text); }
+  /* ¿Va como debería? */
+  .bandtxt { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text-2); padding: 8px 0 6px; }
+  .bandtxt i { flex: none; width: 18px; height: 12px; margin-top: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text-3) 28%, transparent); border: 1px dashed var(--text-3); }
+  .bandtxt b { color: var(--text); }
+
+  /* Liga de bots */
+  .liga { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .liga-g { padding: 14px 16px; min-width: 0; display: flex; flex-direction: column; }
+  .liga-g .sel { font-size: 13px; color: var(--text-2); margin-bottom: 6px; min-height: 2.6em; } .liga-g .sel b { color: var(--text); }
+  #ligaC { flex: 1; min-height: 240px; position: relative; } #ligaC svg { position: absolute; inset: 0; display: block; }
+  .liga-l { border-left: 1px solid var(--line); }
+  .liga-l button { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; padding: 8px 14px; cursor: pointer; }
+  .liga-l button:last-child { border-bottom: 0; }
+  .liga-l button:hover { background: var(--surface-2); } .liga-l button.on { background: var(--accent-soft); }
+  .liga-l .pos { font-weight: 700; color: var(--text-2); text-align: center; }
+  .liga-l .nm { font-weight: 700; font-size: 14px; } .liga-l .q { font-size: 12px; color: var(--text-2); }
+  .liga-l .e { text-align: right; font-weight: 700; } .liga-l .e small { display: block; font-weight: 600; font-size: 12px; }
+  .liga-n { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 10px 16px; font-size: 12.5px; color: var(--text-2); }
+  @media (max-width: 860px) { .liga { grid-template-columns: 1fr; } .liga-l { border-left: 0; border-top: 1px solid var(--line); } }
+
   /* Barra de agresividad */
   .aggr { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin-top: 16px; }
   .aggr > div { padding: 16px 18px; min-width: 0; }
@@ -429,6 +449,7 @@
         </span>
       </div>
       <div class="chart" id="chart" role="img" aria-label="Evolución del capital"></div>
+      <div class="bandtxt" id="bandTxt" hidden></div>
     </div>
     <div class="kpis">
       <div class="card kpi"><div class="label">Hoy</div><div class="v" id="kToday">–</div><div class="s" id="kTodayS"></div></div>
@@ -448,6 +469,14 @@
       <div class="aggr-note" id="agNote"></div>
     </div>
     <div class="aggr-rec" id="agRec"></div>
+  </section>
+
+  <div class="sec-h" id="ligaH" hidden><h3>Liga de bots</h3><span class="sub" id="ligaSub"></span>
+    <button class="help" data-help="Versiones distintas del bot compiten con 1.000 € ficticios y precios reales. Sus reglas se fijaron antes de empezar, así que nadie ha podido elegir sabiendo el resultado.">?</button></div>
+  <section class="card liga" id="liga" hidden>
+    <div class="liga-g"><div class="sel" id="ligaSel"></div><div id="ligaC" role="img" aria-label="Evolución de cada bot de la liga"></div></div>
+    <div class="liga-l" id="ligaL"></div>
+    <div class="liga-n" id="ligaN"></div>
   </section>
 
   <div class="sec-h"><h3>Así piensa el bot</h3><span class="sub">Cada revisión pasa por estos 7 pasos, de izquierda a derecha</span></div>
@@ -566,7 +595,7 @@ const ICON = {
 
 // ---------- Tema ----------
 const root = document.documentElement;
-function setTheme(t) { root.dataset.theme = t; localStorage.setItem('tema', t); $('themeBtn').innerHTML = I(t === 'dark' ? ICON.sun : ICON.moon, 17); chartKey = ''; barsKey = ''; if (S) render(S); }
+function setTheme(t) { root.dataset.theme = t; localStorage.setItem('tema', t); $('themeBtn').innerHTML = I(t === 'dark' ? ICON.sun : ICON.moon, 17); chartKey = ''; barsKey = ''; if (S) render(S); if (typeof lg !== 'undefined' && lg.data) renderLiga(); }
 $('themeBtn').onclick = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
 
 // ---------- Tooltip compartido ----------
@@ -796,6 +825,23 @@ function niceTicks(min, max, n = 4) {
   const out = []; for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(v);
   return out;
 }
+// Lo normal a estas alturas según las pruebas (node src/franja.js): de cada 20 veces, 18 quedaban dentro de la franja
+function bandAt(s, t) {
+  const b = s.band; if (!b || !isCloud() || !s.state.start) return null;
+  const d = Math.max(0, (t - s.state.start) / DAY), D = b.d;
+  let i = 0; while (i < D.length - 2 && D[i + 1] < d) i++;
+  const k = Math.min(1, (d - D[i]) / (D[i + 1] - D[i])), at = (a) => s.startCapital * (1 + a[i] + (a[i + 1] - a[i]) * k);
+  return { lo: at(b.p5), hi: at(b.p95), d };
+}
+function renderBand(s) {
+  const b = bandAt(s, s.now), el = $('bandTxt');
+  el.hidden = !b; if (!b) return;
+  const rng = `entre ${eur(b.lo, false, 0)} y ${eur(b.hi, false, 0)}`;
+  const msg = s.equity < b.lo ? `<b class="bad">Por debajo de lo normal.</b> A estas alturas lo normal es estar ${rng}. En las pruebas solo pasó 1 de cada 20 veces; si sigue así semanas, algo falla.`
+    : s.equity > b.hi ? `<b class="good">Por encima de lo normal.</b> Lo normal es estar ${rng}. Es una buena racha, no cuentes con que dure.`
+    : `<b>Va como debería.</b> A estas alturas lo normal es estar ${rng}.${b.d < 30 ? ' Aún es pronto para saber más.' : ''}`;
+  setHTML(el, `<i aria-hidden="true"></i><span>${msg}</span>`);
+}
 const RANGES = { '1d': DAY, '7d': 7 * DAY, '30d': 30 * DAY, all: Infinity };
 function renderChart(s) {
   const box = $('chart');
@@ -814,8 +860,10 @@ function renderChart(s) {
   const vals = pts.map((p) => p.v);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (range === 'all') { lo = Math.min(lo, s.startCapital); hi = Math.max(hi, s.startCapital); }
-  const pad = (hi - lo) * 0.1 || Math.max(1, hi * 0.002); lo -= pad; hi += pad;
   const t0 = pts[0].t, t1 = pts.at(-1).t;
+  const band = bandAt(s, t1) ? Array.from({ length: 41 }, (_, i) => { const t = t0 + ((t1 - t0) * i) / 40; return { t, ...bandAt(s, t) }; }) : null;
+  if (band) { lo = Math.min(lo, ...band.map((b) => b.lo)); hi = Math.max(hi, ...band.map((b) => b.hi)); }
+  const pad = (hi - lo) * 0.1 || Math.max(1, hi * 0.002); lo -= pad; hi += pad;
   const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const ticks = niceTicks(lo, hi, 4);
@@ -827,9 +875,11 @@ function renderChart(s) {
   const area = line + `L${x(t1).toFixed(1)},${H - B}L${x(t0).toFixed(1)},${H - B}Z`;
   const baseY = y(s.startCapital);
   const base = s.startCapital > lo && s.startCapital < hi ? `<line x1="${L}" x2="${W - R}" y1="${baseY.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="var(--axis)"/><text class="axis-t" x="${W - R}" y="${(baseY - 6).toFixed(1)}" text-anchor="end">inicio</text>` : '';
+  const bp = (k) => band.map((b) => x(b.t).toFixed(1) + ',' + y(b[k]).toFixed(1));
+  const bandG = band ? `<path d="M${bp('hi').join('L')}L${bp('lo').reverse().join('L')}Z" fill="var(--text-3)" fill-opacity=".13"/><path d="M${bp('hi').join('L')}" fill="none" stroke="var(--text-3)" stroke-dasharray="4 4" stroke-opacity=".7"/><path d="M${bp('lo').join('L')}" fill="none" stroke="var(--text-3)" stroke-dasharray="4 4" stroke-opacity=".7"/>` : '';
   const lp = pts.at(-1);
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
-    <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    ${bandG}<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
     ${g}${xt.join('')}${base}
     <path d="${area}" fill="url(#ga)"/>
     <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
@@ -1171,6 +1221,50 @@ $('agR').addEventListener('change', () => { ag.drag = false; setLevel(Number($('
 $('agBack').addEventListener('click', () => setLevel(ag.rec));
 if (!window.NUBE) ag.want = null; // en local manda el simulador
 
+// ---------- Liga de bots ----------
+const lg = { data: null, sel: 'actual', key: '' };
+function renderLiga() {
+  const d = lg.data, ok = !!d?.bots?.length;
+  $('liga').hidden = $('ligaH').hidden = !ok; if (!ok) return;
+  const bots = [...d.bots].sort((a, b) => b.equity - a.equity);
+  const days = (d.updated - d.start) / DAY, ops = d.bots.find((b) => b.id === 'actual')?.ops || 0;
+  setText($('ligaSub'), `Desde el ${dateShort(d.start)}, todos con 1.000 € ficticios`);
+  if (!bots.some((b) => b.id === lg.sel)) lg.sel = bots[0].id;
+  const posOf = (b) => 1 + bots.filter((x) => Math.round(x.equity * 100) > Math.round(b.equity * 100)).length;
+  setHTML($('ligaL'), bots.map((b) => { const g = b.equity / 1000 - 1; return `<button data-bot="${b.id}" class="${b.id === lg.sel ? 'on' : ''}" aria-pressed="${b.id === lg.sel}"><span class="pos num">${posOf(b)}</span><span style="min-width:0"><span class="nm">${esc(b.nombre)}</span><br><span class="q">${esc(b.que)}</span></span><span class="e num">${eur(b.equity)}<small class="${tone(b.equity - 1000)}">${pct(g)}</small></span></button>`; }).join(''));
+  const s = bots.find((b) => b.id === lg.sel);
+  setHTML($('ligaSel'), `<b>${esc(s.nombre)}</b> · ${s.quieto ? 'no hace operaciones' : s.ops ? `${plural(s.ops, 'operación cerrada', 'operaciones cerradas')}, acierta ${Math.round(s.aciertos / s.ops * 100)} %` : 'aún sin operaciones cerradas'} · peor bajada ${pct(-s.dd)}`);
+  setText($('ligaN'), (days < 60 || ops < 50) ? `Aún es pronto: con pocas operaciones, el orden es casi suerte. Empieza a decir algo a partir de unas 50 por bot (tu bot lleva ${ops}).` : 'Ya hay bastantes operaciones para empezar a comparar, pero las diferencias pequeñas pueden seguir siendo suerte.');
+  const box = $('ligaC'), W = Math.max(240, box.clientWidth), H = Math.max(220, box.clientHeight);
+  const key = [W, H, d.updated, lg.sel, root.dataset.theme].join('|'); if (key === lg.key) return; lg.key = key;
+  const t0 = d.start, t1 = Math.max(...bots.map((b) => b.curve.at(-1)[0]));
+  if (t1 <= t0) { box.innerHTML = '<div class="empty-box" style="padding-top:80px"><b>La liga acaba de empezar</b>En una hora habrá gráfica.</div>'; return; }
+  let lo = Infinity, hi = -Infinity; for (const b of bots) for (const [, v] of b.curve) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = (hi - lo) * 0.08 || 2; lo -= pad; hi += pad;
+  const L = 58, R = 10, T = 8, B = 24, x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ticks = niceTicks(lo, hi, 4), dec = ticks.length > 1 && ticks[1] - ticks[0] < 1 ? 1 : 0;
+  let g = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 1000 ? 'var(--axis)' : 'var(--grid)'}"/><text class="axis-t" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${nf(dec).format(v)} €</text>`).join('');
+  for (let i = 0; i <= 2; i++) { const t = t0 + (t1 - t0) * i / 2; g += `<text class="axis-t" x="${x(t).toFixed(1)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}">${t1 - t0 < 2 * DAY ? hhmm(t) : dateShort(t)}</text>`; }
+  const path = (b, st) => `<path d="M${b.curve.map(([t, v]) => x(t).toFixed(1) + ',' + y(v).toFixed(1)).join('L')}" fill="none" stroke-linejoin="round" ${st}/>`;
+  g += bots.filter((b) => b.id !== lg.sel).map((b) => path(b, 'stroke="var(--text-3)" stroke-width="1.25" stroke-opacity=".5"')).join('');
+  const e = s.curve.at(-1);
+  g += path(s, 'stroke="var(--accent)" stroke-width="2.5"') + `<circle cx="${x(e[0]).toFixed(1)}" cy="${y(e[1]).toFixed(1)}" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}<line id="lgX" y1="${T}" y2="${H - B}" stroke="var(--text-3)" style="display:none"/><rect id="lgHit" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg>`;
+  const svg = box.firstChild, hit = svg.querySelector('#lgHit'), lx = svg.querySelector('#lgX');
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect(), t = t0 + ((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0);
+    const at = (b) => b.curve.reduce((a, p) => Math.abs(p[0] - t) < Math.abs(a[0] - t) ? p : a), p = at(s);
+    lx.style.display = ''; lx.setAttribute('x1', x(p[0])); lx.setAttribute('x2', x(p[0]));
+    showTip(`<div class="tl">${dateTime(p[0])}</div>` + bots.map((b) => [b, at(b)[1]]).sort((a, b) => b[1] - a[1]).map(([b, v]) => `<div style="display:flex;gap:14px;justify-content:space-between${b.id === lg.sel ? ';font-weight:700;color:var(--accent)' : ''}"><span>${esc(b.nombre)}</span><span class="num">${eur(v)}</span></div>`).join(''), ev.clientX, ev.clientY);
+  };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
+  hit.addEventListener('pointerleave', () => { lx.style.display = 'none'; hideTip(); });
+}
+$('ligaL').addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) { lg.sel = b.dataset.bot; renderLiga(); $('ligaL').querySelector(`[data-bot="${lg.sel}"]`)?.focus(); } });
+new ResizeObserver(() => { lg.key = ''; renderLiga(); }).observe($('ligaC'));
+const pollLiga = () => fetch('liga.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { lg.data = d; renderLiga(); } }).catch(() => {});
+if (window.NUBE) { pollLiga(); setInterval(pollLiga, 300_000); }
+
 // ---------- Render principal ----------
 function render(s) {
   s._curve = s.curve.concat(s.now ? [{ t: s.now, v: s.equity }] : []);
@@ -1181,7 +1275,7 @@ function render(s) {
     if (ag.shown != null) { chartKey = ''; barsKey = ''; seenEvent = null; firstRender = true; $('tradesTbl').innerHTML = ''; }
     ag.shown = s.aggr.level;
   }
-  renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderAggr(s); renderSteps(s);
+  renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderBand(s); renderAggr(s); renderSteps(s);
   renderPositions(s); renderRadar(s); renderHistory(s); renderFeed(s); renderBrain(s);
   if (cm.sym) renderCoin();
   if (firstRender) { renderHow(s); firstRender = false; }
