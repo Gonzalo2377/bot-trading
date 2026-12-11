@@ -5,6 +5,7 @@
 //  - Tres periodos (2022, 2023–24, 2025–hoy) y dos listas (las 12 de ahora y las 12 más negociadas de 2022).
 //  - Solo se cambiaría si mejora los tres periodos con las dos listas.
 //   node src/regla_btc.js
+//   node src/regla_btc.js --fino   (todos los porcentajes del 0 al 20 %, y si el mejor de 2022–24 aguanta a ciegas en 2025–hoy)
 import fs from 'node:fs/promises';
 import { config } from '../config.js';
 import { TF_MS, resample, loadCandles, dataFile } from './candles.js';
@@ -63,6 +64,25 @@ function run(symbols, short, [, from, to], maxShort = S.rules.maxOpenShort) {
   return { trader, dd };
 }
 const gapShort = (gap) => makeShort('debil_vs_btc', { ...base, gap });
+if (process.argv.includes('--fino')) {
+  // "Encadenado": 1.000 € que pasan por los tres periodos seguidos. La media de vecinos (±2) quita el ruido de un número suelto.
+  const G = [...Array(21).keys()], avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const all = [];
+  for (const [lname, list] of LISTS) {
+    const rows = G.map((g) => { const rs = PERIODS.map((p) => run(list, gapShort(g), p)); return { g, eq: rs.map((r) => r.trader.equity() / 1000), dd: Math.max(...rs.map((r) => r.dd)), n: rs.reduce((a, r) => a + r.trader.trades.filter((x) => x.side === 'short').length, 0) }; });
+    all.push(rows);
+    console.log('\n' + lname + ' · %: 2022 | 2023–24 | 2025–hoy | encadenado | media con vecinos | peor caída | cortos');
+    const ch = rows.map((r) => r.eq.reduce((a, b) => a * b, 1000));
+    rows.forEach((r, i) => console.log(`  ${String(r.g).padStart(2)} %: ${r.eq.map((e) => String(Math.round(e * 1000)).padStart(5)).join(' ')} | ${String(Math.round(ch[i])).padStart(5)} | ${String(Math.round(avg(ch.slice(Math.max(0, i - 2), i + 3)))).padStart(5)} | ${Math.round(r.dd * 100)} % | ${r.n}`));
+  }
+  console.log('\nElegir a ciegas: el mejor con 2022 + 2023–24, y qué puesto saca en 2025–hoy (de 21):');
+  all.forEach((rows, k) => {
+    const rank = (val) => [...rows].sort((a, b) => val(b) - val(a)).map((r) => r.g);
+    const train = rank((r) => r.eq[0] * r.eq[1]), test = rank((r) => r.eq[2]);
+    console.log(`  ${LISTS[k][0]}: mejor antes ${train[0]} % -> puesto ${test.indexOf(train[0]) + 1} después · el 10 %: puesto ${train.indexOf(10) + 1} antes, ${test.indexOf(10) + 1} después · mejor en 2025–hoy: ${test[0]} %`);
+  });
+  process.exit(0);
+}
 const VARIANTS = [['Regla de ahora (10 %)', gapShort(10)], ['SIN LA REGLA', gapShort(-1e6)], ['0 % (peor que BTC)', gapShort(0)], ['5 %', gapShort(5)], ['15 %', gapShort(15)], ['20 %', gapShort(20)], ['Sin ventas en corto', null]];
 for (const [lname, list] of LISTS) {
   console.log('\n' + lname + ' (1.000 € en cada periodo):');
