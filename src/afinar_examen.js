@@ -25,7 +25,7 @@ for (const s of ['BTCUSDT', ...pool]) { C1[s] = (await loadCandles(s, '1h')).fil
 const END = Math.min(...Object.values(C1).map((c) => c.at(-1).t));
 console.log(`${pool.length} criptos sin usar: ${pool.map((s) => s.replace('USDT', '')).join(', ')} · datos hasta ${new Date(END).toISOString().slice(0, 10)}`);
 
-function run(symbols, { l = {}, s = {}, maxOpen = S.rules.maxOpen }, [, from, to]) {
+function run(symbols, { l = {}, s = {}, maxOpen = 6 /* lo que había al hacer el examen */ }, [, from, to]) {
   const long = make('ruptura', { ...S.strategy.params, ...l }), short = makeShort('debil_vs_btc', { ...S.short.strategy.params, ...s });
   const markets = symbols.map((x) => idx(x, C1[x])), m4 = () => symbols.map((x) => idx(x, C4[x]));
   const trader = new PaperTrader({ capital: 1000, feePct: S.costs.feePct, slippagePct: S.costs.slippagePct, riskPct: S.riskPct, dailyLossLimitPct: config.dailyLossLimitPct, killSwitchPct: 1, strategy: long, maxOpen, maxOpenShort: S.rules.maxOpenShort });

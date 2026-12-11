@@ -58,7 +58,7 @@ export const config = {
     strategy: { family: 'ruptura', params: { n: 96, rr: 3 }, timeframe: '4h' },
     // Reglas de seguridad extra (se eligen con node src/mejorar.js)
     rules: {
-      maxOpen: 6, // como mucho 6 compras abiertas a la vez (máx. 3 % del capital en riesgo)
+      maxOpen: 4, // como mucho 4 compras abiertas a la vez (máx. 2 % del capital en riesgo). Con 6 caía más (node src/afinar_examen.js)
       maxOpenShort: 6, // y como mucho 6 ventas en corto
       btcFilter: false, // solo comprar si Bitcoin va subiendo (probado: empeora)
       volFilter: false, // solo si la ruptura viene con volumen (probado: mejora un periodo y empeora el otro)
