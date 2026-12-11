@@ -1,10 +1,10 @@
 // Avisos en el móvil con ntfy (https://ntfy.sh), gratis y sin cuenta. Se activan creando en GitHub el secreto AVISOS_TEMA
 // con el nombre del "tema" al que está suscrita la app del móvil. Sin ese secreto, esto no hace nada.
-// nube/avisos.json guarda hasta qué momento se ha avisado ya, para no repetir, y con qué diseño.
+// nube/avisos.json guarda hasta qué momento se ha avisado ya, para no repetir, y cuál fue la última prueba.
 import fs from 'node:fs/promises';
 import { tarjeta, nombre, logoURL, precio, euros } from './tarjeta.js';
 
-const ESTILO = 2; // si cambia el diseño, se manda un ejemplo una vez
+const PRUEBA = 3; // para mandar un aviso de prueba, se sube este número
 const rato = (ms) => { const h = Math.round(ms / 36e5); return h < 1 ? 'menos de 1 hora' : h === 1 ? '1 hora' : h < 48 ? `${h} horas` : `${Math.round(h / 24)} días`; };
 const MOTIVO = { stop: 'Saltó el stop', objetivo: 'Llegó al objetivo', tiempo: 'Se le acabó el tiempo' };
 const pct = (x) => (x < 0 ? '−' : '+') + Math.abs(x * 100).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
@@ -52,11 +52,11 @@ export async function avisar({ events, now, file, velasDe, copia, tema = process
     try { ({ hasta, estilo } = JSON.parse(await fs.readFile(file, 'utf8'))); } catch {}
     const primera = hasta == null;
     if (primera) hasta = now - 1; // los eventos llevan la hora en que EMPIEZA su vela: la próxima empieza justo en `now`
-    if (primera || estilo !== ESTILO) {
+    if (primera || estilo !== PRUEBA) {
       const ej = events.find((e) => e.d?.op === 'cierre') || events.find((e) => e.d?.op === 'apertura');
       const x = ej && redacta(ej);
-      await manda({ titulo: primera ? '🔔 Avisos activados' : '✨ Tus avisos, más guapos', texto: 'Te avisaré cuando el bot compre, venda o se pare.' + (x ? `\n\nEjemplo, la última operación:\n${x.titulo}` : ''), d: x?.d });
-      estilo = ESTILO;
+      await manda({ titulo: primera ? '🔔 Avisos activados' : '🔔 Aviso de prueba', texto: 'Te avisaré cuando el bot compre, venda o se pare.' + (x ? `\n\nEjemplo, la última operación:\n${x.titulo}` : ''), d: x?.d });
+      estilo = PRUEBA;
       await guarda(hasta);
     }
     const nuevos = events.filter((e) => e.t > hasta && ['buy', 'good', 'bad'].includes(e.kind)).reverse(); // del más antiguo al más nuevo
