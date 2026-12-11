@@ -95,7 +95,7 @@ export const families = {
 
   // --- Ratio fijo ---
   // lados: 'compras' (solo compra), 'ventas' (solo vende en corto) o 'ambos'
-  ruptura: ({ n = 20, rr = 3, stopAtr = 2, lados = 'compras' }) => ({
+  ruptura: ({ n = 20, rr = 3, stopAtr = 2, lados = 'compras', media = 200 }) => ({ // media: velas de la media que marca la tendencia (0 = sin filtro)
     id: `ruptura_${n}_rr${rr}_s${stopAtr}${lados === 'compras' ? '' : '_' + lados}`,
     label: lados === 'compras' ? `Ruptura de máximos de ${n} velas + tendencia (${rr}:1)` : lados === 'ventas' ? `Ruptura de mínimos de ${n} velas + tendencia bajista, en corto (${rr}:1)` : `Ruptura de máximos y mínimos de ${n} velas, comprando y vendiendo en corto (${rr}:1)`,
     description:
@@ -107,13 +107,14 @@ export const families = {
     rr,
     prepare(candles) {
       const d = basics(candles);
-      return { ...d, hh: highestPrev(d.h, n), ll: lowestPrev(d.l, n), ema200: ema(d.c, 200) };
+      const ema200 = ema(d.c, 200);
+      return { ...d, hh: highestPrev(d.h, n), ll: lowestPrev(d.l, n), ema200, tend: media === 200 ? ema200 : media ? ema(d.c, media) : null };
     },
     entry(i, d) {
       if (!(d.atr[i] > 0)) return null;
       const s = { stopDist: stopAtr * d.atr[i], tpDist: rr * stopAtr * d.atr[i] };
-      if (lados !== 'ventas' && d.c[i] > d.hh[i] && d.c[i - 1] <= d.hh[i - 1] && d.c[i] > d.ema200[i]) return { ...s, side: 'long' };
-      if (lados !== 'compras' && d.c[i] < d.ll[i] && d.c[i - 1] >= d.ll[i - 1] && d.c[i] < d.ema200[i]) return { ...s, side: 'short' };
+      if (lados !== 'ventas' && d.c[i] > d.hh[i] && d.c[i - 1] <= d.hh[i - 1] && (!d.tend || d.c[i] > d.tend[i])) return { ...s, side: 'long' };
+      if (lados !== 'compras' && d.c[i] < d.ll[i] && d.c[i - 1] >= d.ll[i - 1] && (!d.tend || d.c[i] < d.tend[i])) return { ...s, side: 'short' };
       return null;
     },
   }),

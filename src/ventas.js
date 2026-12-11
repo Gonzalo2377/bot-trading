@@ -110,7 +110,8 @@ export const shortFamilies = {
   }),
 
   // 6. La moneda más débil: Bitcoin cae, y esta moneda lo hace peor que Bitcoin en la última semana y rompe su mínimo del día
-  debil_vs_btc: ({ gap, rr }) => ({
+  // win = velas con las que se compara con Bitcoin, low = velas del mínimo que tiene que romper, stopAtr = distancia del stop
+  debil_vs_btc: ({ gap, rr, win = 168, low = 24, stopAtr = 2 }) => ({
     id: `debil_vs_btc_${gap}_rr${rr}`,
     label: `Moneda más débil que Bitcoin (${gap} % peor en 7 días) con Bitcoin bajista (${rr}:1)`,
     prepare: (cs, extra) => {
@@ -119,19 +120,19 @@ export const shortFamilies = {
       const bc = btc ? btc.map((x) => x.c) : [];
       const bEma = ema(bc, 200);
       const bIdx = new Map((btc || []).map((x, j) => [x.t, j]));
-      const ll = lowestPrev(d.l, 24);
+      const ll = lowestPrev(d.l, low);
       const rel = cs.map((x, i) => {
         const j = bIdx.get(x.t);
-        if (j === undefined || j < 200 || i < 168 || bIdx.get(cs[i - 168].t) === undefined) return null;
-        const j0 = bIdx.get(cs[i - 168].t);
-        return { btcDown: bc[j] < bEma[j], diff: (d.c[i] / d.c[i - 168] - 1) - (bc[j] / bc[j0] - 1) };
+        if (j === undefined || j < 200 || i < win || bIdx.get(cs[i - win].t) === undefined) return null;
+        const j0 = bIdx.get(cs[i - win].t);
+        return { btcDown: bc[j] < bEma[j], diff: (d.c[i] / d.c[i - win] - 1) - (bc[j] / bc[j0] - 1) };
       });
       return { ...d, ll, rel };
     },
     entry(i, d) {
       const r = d.rel[i];
       if (!r || !r.btcDown || !(r.diff < -gap / 100) || !(d.c[i] < d.ll[i] && d.c[i - 1] >= d.ll[i - 1])) return null;
-      return short(2 * d.atr[i], rr * 2 * d.atr[i]);
+      return short(stopAtr * d.atr[i], rr * stopAtr * d.atr[i]);
     },
   }),
 

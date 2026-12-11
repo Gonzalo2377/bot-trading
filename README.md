@@ -68,6 +68,9 @@ node src/sesgo.js               # ¿cuánto es suerte? 12 criptos elegidas solo 
 node src/rotacion_2meses.js     # revisar la lista cada 2 meses: quitar las que pierden y meter las que ganan
 node src/primera_vela.js        # ruptura de la primera vela (ORB) en Nueva York, Londres y Asia: cripto, oro, bolsa
 node src/regla_btc.js           # ¿y si se quita la regla "10 % peor que Bitcoin" de los cortos? (incluye 2022)
+node src/afinar_cortos.js       # afinar todos los ajustes de las ventas en corto y examinarlos a ciegas
+node src/afinar_compras.js      # lo mismo con las compras, los huecos, el riesgo y el tamaño de vela
+node src/afinar_examen.js       # examen de los mejores con criptos que no se usaron para afinar
 ```
 
 ## Qué hay en cada archivo
