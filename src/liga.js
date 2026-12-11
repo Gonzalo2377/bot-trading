@@ -33,17 +33,31 @@ export const MONEDAS_LIGA = [...new Set([...ACTUAL, ...CIEGAS])];
 export function jugarLiga({ bySym, start, ctxAt, nuevoCerebro, costs }) {
   const end = Math.max(...Object.values(bySym).map((m) => m.candles.at(-1).t));
   const c4 = {}, en4h = (s) => (c4[s] ||= resample(bySym[s].candles, '1h', '4h'));
-  const out = [];
+  const out = [], vistas = []; // vistas: lo necesario para enseñar en el panel la cuenta y el radar de cada bot
   for (const bot of BOTS) {
     const b = { ...BASE, ...bot };
     const lista = b.quieto || b.monedas;
     if (lista.some((s) => !bySym[s])) { console.log(`Liga: ${b.nombre} no juega esta pasada (faltan velas)`); continue; }
     const curve = [[start, 1000]];
-    let dd = 0, pk = 1000, trades = [], abiertas = 0;
+    let dd = 0, pk = 1000, trades = [], abiertas = 0, trader, radar = [], cerebro = null;
     const apunta = (t, v) => { pk = Math.max(pk, v); dd = Math.max(dd, 1 - v / pk); if ((t / H) % 4 === 0 || t === end + H) curve.push([t, +v.toFixed(2)]); };
     if (b.quieto) {
-      const entra = lista.map((s) => { const m = bySym[s], i = m.byTime.get(start), p = i === undefined ? m.candles.at(-1).c : m.candles[i].o; return { m, qty: 1000 / lista.length / (p * (1 + costs.slippagePct) * (1 + costs.feePct)), p }; });
-      for (let t = start; t <= end; t += H) apunta(t + H, entra.reduce((a, x) => { const i = x.m.byTime.get(t); if (i !== undefined) x.p = x.m.candles[i].c; return a + x.qty * x.p; }, 0));
+      // Cuenta sin stop, sin objetivo y sin límites: compra el primer día y se queda quieta
+      trader = new PaperTrader({ capital: 1000, ...costs, riskPct: 0, dailyLossLimitPct: 9, killSwitchPct: 9, strategy: { rr: 3 } });
+      trader.now = start;
+      trader.cash = 0;
+      for (const s of lista) {
+        const m = bySym[s], i = m.byTime.get(start), entry = (i === undefined ? m.candles.at(-1).c : m.candles[i].o) * (1 + costs.slippagePct);
+        const qty = 1000 / lista.length / (entry * (1 + costs.feePct));
+        trader.positions.set(s, { sym: s, t: start, entry, raw: entry, qty, fee: qty * entry * costs.feePct, side: 'long', stop: 0, tp: null, risk: 0, bars: 0, realized: 0, hold: true });
+      }
+      trader.log(`Compra ${lista.length === 1 ? lista[0].replace('USDT', '') : 'las ' + lista.length + ' monedas'} y no toca nada más.`);
+      trader.sampleEquity();
+      for (let t = start; t <= end; t += H) {
+        for (const s of lista) { const m = bySym[s], i = m.byTime.get(t); if (i !== undefined) trader.onCandle(s, { ...m.candles[i], closed: true }); }
+        apunta(t + H, trader.equity());
+        if ((t / H) % 4 === 0) trader.sampleEquity();
+      }
       abiertas = lista.length;
     } else {
       let long = make('ruptura', b.compra), short = b.corto && makeShort('debil_vs_btc', b.corto);
@@ -53,15 +67,24 @@ export function jugarLiga({ bySym, start, ctxAt, nuevoCerebro, costs }) {
         const wrap = (st, compra) => ({ ...st, entry: (i, d, c) => { const s = st.entry(i, d, c); return s ? { ...s, riskMult: (suben(c[i].t) > 0.5) === compra ? 1.5 : 0.5 } : null; } });
         long = wrap(long, true); short = wrap(short, false);
       }
-      const trader = new PaperTrader({ capital: 1000, ...costs, riskPct: b.riesgo, dailyLossLimitPct: config.dailyLossLimitPct, killSwitchPct: config.simulator.killSwitchPct, strategy: long, maxOpen: b.maxCompras, maxOpenShort: b.maxCortos });
+      trader = new PaperTrader({ capital: 1000, ...costs, riskPct: b.riesgo, dailyLossLimitPct: config.dailyLossLimitPct, killSwitchPct: config.simulator.killSwitchPct, strategy: long, maxOpen: b.maxCompras, maxOpenShort: b.maxCortos });
       const m4 = () => lista.map((s) => ({ sym: s, candles: en4h(s), byTime: new Map(en4h(s).map((x, i) => [x.t, i])) }));
-      const step = makeStepper({ markets: lista.map((s) => ({ ...bySym[s] })), strategy: { ...long, entry: () => null }, trader, brain: nuevoCerebro?.() ?? null, ctxAt, tf: '1h', rules: { maxOpen: b.maxCompras, maxOpenShort: b.maxCortos, useBrain: 'auto' }, extra: [{ strategy: long, tf: '4h', markets: m4() }, ...(short ? [{ strategy: short, tf: '4h', markets: m4() }] : [])] });
+      radar = [{ strategy: long, tf: '4h', markets: m4() }, ...(short ? [{ strategy: short, tf: '4h', markets: m4() }] : [])];
+      cerebro = nuevoCerebro?.() ?? null;
+      trader.now = start;
+      trader.log('Empieza la liga con 1.000 € ficticios.');
+      trader.sampleEquity();
+      const step = makeStepper({ markets: lista.map((s) => ({ ...bySym[s] })), strategy: { ...long, entry: () => null }, trader, brain: cerebro, ctxAt, tf: '1h', rules: { maxOpen: b.maxCompras, maxOpenShort: b.maxCortos, useBrain: 'auto' }, extra: radar });
       const first = Math.min(...lista.map((s) => bySym[s].candles[0].t));
-      for (let t = first; t <= end; t += H) { step(t, t >= start); if (t >= start) apunta(t + H, trader.equity()); }
+      for (let t = first; t <= end; t += H) { step(t, t >= start); if (t >= start) { apunta(t + H, trader.equity()); if ((t / H) % 4 === 0) trader.sampleEquity(); } }
       trades = trader.trades; abiertas = trader.positions.size;
     }
+    for (const s of lista) { const u = bySym[s].candles.at(-1); if (!trader.prices.has(s)) trader.prices.set(s, { price: u.c, t: u.t, candleT: u.t }); }
+    trader.now = Math.max(start, end + H);
+    trader.sampleEquity();
+    vistas.push({ bot: b, trader, lista, radar, cerebro });
     const k = Math.ceil(curve.length / 240); // como mucho ~240 puntos por bot
     out.push({ id: b.id, nombre: b.nombre, que: b.que, quieto: !!b.quieto, equity: curve.at(-1)[1], dd: +dd.toFixed(4), ops: trades.length, aciertos: trades.filter((x) => x.pnl > 0).length, abiertas, curve: curve.filter((_, i) => i % k === 0 || i === curve.length - 1) });
   }
-  return { start, updated: Date.now(), bots: out };
+  return { liga: { start, updated: Date.now(), bots: out }, vistas };
 }

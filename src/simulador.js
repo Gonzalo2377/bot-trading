@@ -43,8 +43,8 @@ const strategyInfo = { label: strategy.label, description: strategy.description,
 
 // Radar para el panel: lo cerca que está cada mercado de dar una señal de compra o de venta (con la última vela larga cerrada)
 const radar = {};
-function radarUpdate(sym, li, lInd, si, sInd) {
-  const r = (radar[sym] = { ...(radar[sym] || {}) });
+function radarUpdate(sym, li, lInd, si, sInd, into = radar) {
+  const r = (into[sym] = { ...(into[sym] || {}) });
   if (lInd && li >= 0) Object.assign(r, { hh: lInd.hh[li], ema200: lInd.ema200[li], lt: true });
   if (sInd && si >= 0) {
     const rel = sInd.rel?.[si];
@@ -517,7 +517,32 @@ async function runCloud() {
       const candles = await fetchFrom(sym, start - 1500 * TF_MS[TF]);
       bySym[sym] = { sym, candles, byTime: new Map(candles.map((x, i) => [x.t, i])) };
     }
-    const liga = jugarLiga({ bySym, start: ligaStart, ctxAt, costs: { feePct: X.feePct, slippagePct: X.slippagePct }, nuevoCerebro: brainSaved ? () => { const b = newBrain(); b.load(JSON.parse(brainSaved)); return b; } : null });
+    const { liga, vistas } = jugarLiga({ bySym, start: ligaStart, ctxAt, costs: { feePct: X.feePct, slippagePct: X.slippagePct }, nuevoCerebro: brainSaved ? () => { const b = newBrain(); b.load(JSON.parse(brainSaved)); return b; } : null });
+    // El panel completo de cada bot (bot-<id>.json): se ve al elegirlo en la liga
+    for (const { bot, trader: cuenta, lista, radar: xs, cerebro } of vistas) {
+      const rad = {}, [lx, sx] = xs;
+      if (lx) for (const sym of lista) {
+        const lm = lx.markets.find((m) => m.sym === sym), sm = sx?.markets.find((m) => m.sym === sym), k = lastClosedStart('4h', end);
+        radarUpdate(sym, lm.byTime.get(k) ?? -1, lm.ind, sm?.byTime.get(k) ?? -1, sm?.ind, rad);
+      }
+      const snap = cuenta.snapshot();
+      if (bot.quieto) for (const p of snap.positions) p.stop = null;
+      await fs.writeFile(path.join(DOCS, `bot-${bot.id}.json`), payload({
+        ...snap,
+        bot: { id: bot.id, nombre: bot.nombre, que: bot.que, quieto: !!bot.quieto },
+        state: { ...state, start: ligaStart },
+        strategy: bot.quieto ? { rr: 3, short: null } : { highDays: days(bot.compra.n, '4h'), rr: bot.compra.rr, short: bot.corto ? { gap: bot.corto.gap > -100 ? bot.corto.gap : null, rr: bot.corto.rr, weakDays: days(168, '4h'), lowDays: days(bot.corto.low ?? 24, '4h') } : null },
+        symbols: lista,
+        rules: { ...RULES, maxOpen: bot.maxCompras, maxOpenShort: bot.corto ? bot.maxCortos : 0 },
+        radar: rad,
+        series: Object.fromEntries(lista.map((sym) => [sym, seriesFrom(bySym[sym].candles.slice(-72).map((x) => x.c))])),
+        closeOnly: false,
+        brain: (cerebro ?? brain)?.summary() ?? null,
+        aggr: null,
+        band: null,
+        settings: { feePct: X.feePct, slippagePct: X.slippagePct, riskPct: cuenta.riskPct, killSwitchPct: S.killSwitchPct },
+      }));
+    }
     await fs.writeFile(path.join(DOCS, 'liga.json'), JSON.stringify(liga));
     console.log('Liga: ' + liga.bots.map((b) => `${b.nombre} ${b.equity.toFixed(2)} €`).join(' · '));
   } catch (e) {
@@ -542,7 +567,7 @@ function contextNow() {
   return { ...c, btcUp: view.btcUp };
 }
 
-const payload = () =>
+const payload = (extra) => // extra: lo que cambia al enseñar otro bot de la liga
   JSON.stringify({
     ...trader.snapshot(),
     state,
@@ -559,6 +584,7 @@ const payload = () =>
     aggr: { level, base: BASE_LEVEL, levels: levelSummary },
     band: franja?.niveles?.[level] ? { d: franja.dias, ...franja.niveles[level] } : null,
     settings: { feePct: X.feePct, slippagePct: X.slippagePct, riskPct: trader.riskPct, killSwitchPct: S.killSwitchPct },
+    ...extra,
   });
 
 if (!CLOUD) setInterval(() => {

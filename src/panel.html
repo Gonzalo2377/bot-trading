@@ -326,6 +326,17 @@
   .liga-n { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 10px 16px; font-size: 12.5px; color: var(--text-2); }
   @media (max-width: 860px) { .liga { grid-template-columns: 1fr; } .liga-l { border-left: 0; border-top: 1px solid var(--line); } }
 
+  /* Viendo otro bot de la liga */
+  .viendo { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 55; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 9px 10px 9px 16px; border-radius: 99px; background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  .viendo[hidden] { display: none; }
+  .viendo .t { min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .viendo .t span { color: var(--text-2); }
+  .viendo .btn { flex: none; border-radius: 99px; }
+  .bn { color: var(--accent); }
+  .aggr.off { opacity: .45; pointer-events: none; }
+  body.quieto .noquieto { display: none; }
+  body.viendo-bot { padding-bottom: 64px; }
+  @media (max-width: 560px) { .viendo .t span { display: none; } .viendo .ver { display: none; } }
+
   /* Barra de agresividad */
   .aggr { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin-top: 16px; }
   .aggr > div { padding: 16px 18px; min-width: 0; }
@@ -440,7 +451,7 @@
     <div class="card hero">
       <div class="hero-head">
         <div>
-          <div class="label">Capital <button class="help" data-help="Lo que vale ahora la cuenta: el dinero libre más el valor de las operaciones abiertas.">?</button></div>
+          <div class="label">Capital <span class="bn"></span><button class="help" data-help="Lo que vale ahora la cuenta: el dinero libre más el valor de las operaciones abiertas.">?</button></div>
           <div class="big" id="equity">–</div>
           <div class="delta" id="delta"></div>
         </div>
@@ -458,6 +469,8 @@
       <div class="card kpi"><div class="label">Peor bajada <button class="help" id="ddHelp" data-help="">?</button></div><div class="v" id="kDD">–</div><div class="meter" id="kDDM"><i></i></div><div class="s" id="kDDS"></div></div>
     </div>
   </section>
+
+  <div class="viendo" id="viendo" hidden><div class="t"><span>Estás viendo </span><b id="viendoN"></b></div><button class="btn ver" id="viendoM">Ver sus monedas</button><button class="btn" id="viendoX">Volver a tu bot</button></div>
 
   <section class="card aggr" id="aggr" hidden>
     <div>
@@ -479,19 +492,19 @@
     <div class="liga-n" id="ligaN"></div>
   </section>
 
-  <div class="sec-h"><h3>Así piensa el bot</h3><span class="sub">Cada revisión pasa por estos 7 pasos, de izquierda a derecha</span></div>
-  <section class="card flow"><div class="steps" id="steps"><div class="rail"></div></div></section>
+  <div class="sec-h noquieto"><h3>Así piensa el bot</h3><span class="sub">Cada revisión pasa por estos 7 pasos, de izquierda a derecha</span></div>
+  <section class="card flow noquieto"><div class="steps" id="steps"><div class="rail"></div></div></section>
 
   <div class="main">
     <div>
-      <div class="sec-h"><h3>Operaciones abiertas</h3><span class="sub" id="posSub"></span></div>
+      <div class="sec-h"><h3>Operaciones abiertas <span class="bn"></span></h3><span class="sub" id="posSub"></span></div>
       <div id="positions"></div>
 
-      <div class="sec-h"><h3>Radar de mercados</h3><span class="sub">Qué le falta a cada moneda para que el bot opere</span>
+      <div class="sec-h"><h3 id="radarH">Radar de mercados <span class="bn"></span></h3><span class="sub">Qué le falta a cada moneda para que el bot opere</span>
         <button class="help" data-help="✓ = condición cumplida. Para comprar necesita las 2 de la izquierda; para vender en corto, las 3 de la derecha. Las monedas más cerca de operar salen arriba.">?</button></div>
       <section class="card radar" id="radar"></section>
 
-      <div class="sec-h"><h3>Historial</h3><span class="sub" id="histSub"></span>
+      <div class="sec-h"><h3>Historial <span class="bn"></span></h3><span class="sub" id="histSub"></span>
         <span class="seg right" role="group" aria-label="Filtrar operaciones" id="histSeg"><button data-f="all" class="on">Todas</button><button data-f="win">Ganadoras</button><button data-f="loss">Perdedoras</button></span></div>
       <section class="card hist">
         <div class="sumrow" id="sumrow"></div>
@@ -511,8 +524,8 @@
     </aside>
   </div>
 
-  <div class="sec-h"><h3>Cómo funciona</h3><span class="sub">Las reglas del bot, sin tecnicismos</span></div>
-  <section class="how" id="how"></section>
+  <div class="sec-h noquieto"><h3>Cómo funciona <span class="bn"></span></h3><span class="sub">Las reglas del bot, sin tecnicismos</span></div>
+  <section class="how noquieto" id="how"></section>
   <dl class="card gloss">
     <div><dt>Stop</dt><dd>Precio al que la operación se cierra sola para limitar la pérdida.</dd></div>
     <div><dt>Objetivo</dt><dd>Precio al que la operación se cierra sola para cobrar la ganancia.</dd></div>
@@ -678,7 +691,7 @@ function marketView(s, sym) {
   const r = s.radar?.[sym] || {};
   const p = s.prices[sym]?.price;
   const st = s.strategy, sh = st.short;
-  const gap = (sh?.gap ?? 10) / 100;
+  const gap = sh?.gap === null ? null : (sh?.gap ?? 10) / 100; // null: este bot no compara con Bitcoin
   const v = { sym, price: p, buy: [], sell: [], series: s.series?.[sym] };
   if (p && r.hh != null) {
     const trend = p > r.ema200;
@@ -688,8 +701,9 @@ function marketView(s, sym) {
   }
   if (sh && p && r.ll != null) {
     v.sell.push({ ok: r.btcDown === true, t: 'Bitcoin bajista', h: '' });
-    const weak = r.diff != null && r.diff < -gap;
-    v.sell.push({ ok: weak, t: `${Math.round(gap * 100)} % peor que BTC`, h: r.diff == null ? '' : 'va ' + pct(r.diff) });
+    const weak = gap === null || (r.diff != null && r.diff < -gap);
+    v.weak = weak;
+    if (gap !== null) v.sell.push({ ok: weak, t: `${Math.round(gap * 100)} % peor que BTC`, h: r.diff == null ? '' : 'va ' + pct(r.diff) });
     const toLow = p / r.ll - 1;
     v.sell.push({ ok: toLow <= 0, t: `Mínimo de ${sh.lowDays} días`, h: toLow <= 0 ? 'roto' : 'falta ' + pct(-toLow), dist: Math.max(0, toLow) });
   }
@@ -725,7 +739,7 @@ function renderTop(s) {
   const alert = s.killed ? ['bad', 'Interruptor de emergencia: el capital cayó demasiado desde su máximo y el bot ha dejado de abrir operaciones.'] : s.dayBlocked ? ['bad', 'Límite de pérdida diaria alcanzado: hoy no abre más operaciones.'] : s.closeOnly ? ['', 'Modo solo cerrar: no abre operaciones nuevas. Las abiertas terminan con su stop o su objetivo.'] : null;
   $('alert').hidden = !alert;
   if (alert) { $('alert').className = 'alert ' + alert[0]; setHTML($('alert'), I(ICON.alert) + '<span>' + alert[1] + '</span>'); }
-  document.title = `${eur(s.equity, false, 0)} · ${pct((s.equity - s.startCapital) / s.startCapital)} · Bot de trading`;
+  document.title = `${s.bot ? s.bot.nombre + ' · ' : ''}${eur(s.equity, false, 0)} · ${pct((s.equity - s.startCapital) / s.startCapital)} · Bot de trading`;
 }
 
 function connTick() {
@@ -755,7 +769,7 @@ function renderNow(s) {
   const openPnl = s.positions.reduce((a, p) => a + p.pnl, 0);
   const inTrend = views.filter((v) => v.buy[0]?.ok).length;
   const btcDown = views.some((v) => v.sell[0]?.ok);
-  const weak = views.filter((v) => v.sell[1]?.ok).length;
+  const weak = views.filter((v) => v.weak).length;
   let st = 'info', ico = ICON.eye, title, text;
   const gapOf = (v) => Math.min(v.nearBuy ? v.buy.at(-1).dist : 9, v.nearSell ? v.sell.at(-1).dist : 9);
   const best = views.filter((v) => !v.op && !v.pending && (v.nearBuy || v.nearSell)).sort((a, b) => gapOf(a) - gapOf(b))[0];
@@ -767,7 +781,8 @@ function renderNow(s) {
     if (best.nearSell) return ` Lo más cerca: <b>${short(best.sym)}</b>, a ${pct(best.sell.at(-1).dist, 1, false)} de su señal de venta.`;
     return '';
   };
-  if (!s.symbols.length || /arrancando|estudiando/.test(s.state.status)) { st = 'info'; ico = ICON.clock; title = 'Arrancando…'; text = /estudiando/.test(s.state.status) ? 'El cerebro está repasando el histórico. Tarda unos segundos.' : 'Descargando los precios de las últimas semanas de cada moneda.'; }
+  if (s.bot?.quieto) { st = openPnl >= 0 ? 'good' : 'warn'; ico = ICON.case; title = `${esc(s.bot.nombre)}: va ${eur(openPnl, true)}`; text = 'Compró el primer día y ya no toca nada. Sirve para ver si los demás bots compensan.'; }
+  else if (!s.symbols.length || /arrancando|estudiando/.test(s.state.status)) { st = 'info'; ico = ICON.clock; title = 'Arrancando…'; text = /estudiando/.test(s.state.status) ? 'El cerebro está repasando el histórico. Tarda unos segundos.' : 'Descargando los precios de las últimas semanas de cada moneda.'; }
   else if (s.killed) { st = 'bad'; ico = ICON.alert; title = 'Parado por seguridad'; text = 'El capital cayó demasiado desde su máximo. Las operaciones abiertas siguen con su stop.'; }
   else if (s.pending.length) { st = 'info'; ico = ICON.zap; title = `Entrando en ${s.pending.map(short).join(', ')}`; text = 'Se ha cumplido la señal: la operación se abre al empezar la próxima vela.'; }
   else if (s.positions.length) {
@@ -835,6 +850,7 @@ function bandAt(s, t) {
 }
 function renderBand(s) {
   const b = bandAt(s, s.now), el = $('bandTxt');
+  if (!b && s.bot) { el.hidden = false; setHTML(el, '<span>La franja de lo normal solo está calculada para tu bot.</span>'); return; }
   el.hidden = !b; if (!b) return;
   const rng = `entre ${eur(b.lo, false, 0)} y ${eur(b.hi, false, 0)}`;
   const msg = s.equity < b.lo ? `<b class="bad">Por debajo de lo normal.</b> A estas alturas lo normal es estar ${rng}. En las pruebas solo pasó 1 de cada 20 veces; si sigue así semanas, algo falla.`
@@ -936,7 +952,7 @@ function renderSteps(s) {
     ['Indicadores', ICON.chart, 'ok', `${inTrend} de ${views.length} en tendencia alcista`, `Bitcoin ${s._btcUp == null ? '–' : s._btcUp ? 'alcista' : 'bajista'}`],
     ['Señales', ICON.target, hot ? 'hot' : near ? 'wait' : 'ok', hot ? `${plural(hot, 'moneda cumple', 'monedas cumplen')} todo` : near ? `${plural(near, 'moneda', 'monedas')} cerca` : 'Ninguna por ahora', s.strategy.short ? (btcDown ? 'Bitcoin bajista: también busca ventas' : 'Ventas: esperan a que Bitcoin baje') : 'Solo compras'],
     ['Cerebro', ICON.brain, !b ? 'off' : b.trusted ? 'ok' : 'wait', !b ? 'Apagado' : b.trusted ? 'Filtra las señales' : 'Observa y aprende', b ? `${nf(0).format(b.learned)} señales estudiadas` : ''],
-    ['Riesgo', ICON.shield, blocked ? 'wait' : 'ok', `${eur(s.equity * s.settings.riskPct)} por operación`, `Huecos: ${nL}/${maxL} compras · ${nS}/${maxS} ventas`],
+    ['Riesgo', ICON.shield, blocked ? 'wait' : 'ok', `${eur(s.equity * s.settings.riskPct)} por operación`, `Huecos: ${nL}/${maxL} compras` + (s.strategy.short ? ` · ${nS}/${maxS} ventas` : '')],
     ['Ejecución', ICON.zap, s.pending.length ? 'hot' : blocked ? 'wait' : 'ok', s.pending.length ? `Entrando en ${s.pending.map(short).join(', ')}` : s.closeOnly ? 'En pausa (solo cerrar)' : s.killed ? 'Parada por seguridad' : 'Esperando señal', live ? `Próxima revisión ${hhmm(nc)}` : 'Al cierre de cada vela de 4 h'],
     ['Posiciones', ICON.case, s.positions.length ? 'hot' : 'ok', s.positions.length ? `${plural(s.positions.length, 'abierta', 'abiertas')} · ${eur(openPnl, true)}` : 'Ninguna abierta', s.positions.length ? `Vigila stop y objetivo ${live && !isCloud() ? 'cada segundo' : 'cada hora'}` : 'Lista para cuando haya señal'],
   ];
@@ -956,7 +972,7 @@ function renderPositions(s) {
   const live = isLive();
   const ps = [...s.positions].sort((a, b) => b.t - a.t);
   const risk = ps.reduce((a, p) => a + (p.risk || 0), 0);
-  setText($('posSub'), ps.length ? `${eur(risk)} en riesgo si saltaran todos los stops` : '');
+  setText($('posSub'), ps.length && !s.bot?.quieto ? `${eur(risk)} en riesgo si saltaran todos los stops` : '');
   if (!ps.length) { box.className = ''; setHTML(box, `<div class="card empty-box"><b>Ninguna operación abierta</b>El bot espera a que una moneda cumpla todas sus condiciones (mira el radar).</div>`); box._ready = false; return; }
   if (box.className !== 'positions') { box.className = 'positions'; box.innerHTML = ''; box._h = null; }
   syncList(box, ps, (p) => p.sym + p.t, () => {
@@ -970,6 +986,8 @@ function renderPositions(s) {
     const rr = p.tp != null ? Math.abs(p.tp - p.entry) / Math.abs(p.entry - p.stop) : null;
     const toTp = rr ? (p.risk || 0) * rr : null;
     setHTML(el.querySelector('.pos-h'), `${ava(p.sym)}<div class="grow"><div class="nm">${short(p.sym)} ${sideTag(p.side)}</div><div class="when">abierta ${live ? ago(Date.now() - p.t) : 'hace ' + dur(s.now - p.t)} · entró a ${price(p.entry)}</div></div><div class="pnl num ${tone(p.pnl)}">${eur(p.pnl, true)}<small>ahora ${price(p.price)}</small></div>`);
+    for (const c of [...el.children].slice(1)) c.hidden = !!p.hold;
+    if (p.hold) return; // comprada para quedarse: no tiene stop ni objetivo
     // De izquierda (stop) a derecha (objetivo), también en los cortos
     const lo = p.stop, hi = p.tp ?? p.entry + d * 3 * Math.abs(p.entry - p.stop);
     const f = (v) => Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
@@ -989,7 +1007,7 @@ function renderRadar(s) {
   const box = $('radar');
   const sorted = [...s._views].sort((a, b) => a.score - b.score);
   const views = radarAll ? sorted : sorted.slice(0, 6);
-  if (!views.some((v) => v.buy.length)) { setHTML(box, '<div class="empty-box">Calculando…</div>'); box._ready = false; return; }
+  if (!s.bot?.quieto && !views.some((v) => v.buy.length)) { setHTML(box, '<div class="empty-box">Calculando…</div>'); box._ready = false; return; }
   if (!box.querySelector('.head')) box._h = null, box.innerHTML = `<div class="rrow head"><span>Moneda</span><span>Para comprar ↑</span><span>${s.strategy.short ? 'Para vender en corto ↓' : ''}</span><span style="text-align:right">Estado</span></div><div id="rlist"></div><button class="more" id="moreBtn"></button>`;
   syncList($('rlist'), views, (v) => v.sym, () => {
     const el = document.createElement('div'); el.className = 'rrow';
@@ -998,7 +1016,7 @@ function renderRadar(s) {
   }, (el, v) => {
     const ch = v.series?.chg24;
     setHTML(el.children[0], `${ava(v.sym)}<div style="min-width:0"><div class="nm">${short(v.sym)}</div><div class="fn">${fullName(v.sym)}</div></div>${spark(v.series?.spark)}<div class="px num">${price(v.price)}<small class="${tone(ch ?? 0)}">${ch == null ? '' : pct(ch) + ' 24 h'}</small></div>`);
-    setHTML(el.children[1], condHtml(v.buy, false));
+    setHTML(el.children[1], s.bot?.quieto ? '<div class="cond">Ya la compró: no espera nada más</div>' : condHtml(v.buy, false));
     setHTML(el.children[2], s.strategy.short ? condHtml(v.sell, true) : '');
     const st = v.op ? (v.op.side === 'short' ? '<span class="st short">Vendido en corto</span>' : '<span class="st long">Comprado</span>') : v.pending ? '<span class="st pend">Entrando…</span>' : v.nearBuy ? '<span class="st near">Cerca de comprar</span>' : v.nearSell ? '<span class="st near">Cerca de vender</span>' : '<span class="st">Vigilando</span>';
     setHTML(el.children[3], st);
@@ -1006,6 +1024,7 @@ function renderRadar(s) {
     if (el.dataset.sym !== v.sym) { el.dataset.sym = v.sym; el.tabIndex = 0; el.title = 'Ver el gráfico de ' + short(v.sym); }
   });
   setText($('moreBtn'), radarAll ? 'Ver solo las 6 más cercanas' : `Ver las ${sorted.length} monedas`);
+  $('moreBtn').hidden = sorted.length <= 6;
 }
 
 // ---------- Salud (las pruebas que usan los analistas de bots de MetaTrader) ----------
@@ -1168,11 +1187,11 @@ function renderHow(s) {
       <li>Pone un <b>stop</b> por debajo y un <b>objetivo</b> ${st.rr} veces más lejos.</li></ol></div>
     ${sh ? `<div class="card"><h4><span class="ic" style="background:var(--bad-soft);color:var(--bad-text)">${I(ICON.down, 16)}</span>Cuándo vende en corto</h4><ol>
       <li><b>Bitcoin está bajista.</b></li>
-      <li>La moneda va <b>un ${sh.gap} % peor que Bitcoin</b> en los últimos ${sh.weakDays} días.</li>
+      ${sh.gap === null ? '' : `<li>La moneda va <b>un ${sh.gap} % peor que Bitcoin</b> en los últimos ${sh.weakDays} días.</li>`}
       <li><b>Rompe su mínimo de ${sh.lowDays} días.</b> Gana si sigue cayendo (objetivo ${sh.rr} veces el riesgo).</li></ol></div>` : ''}
     <div class="card"><h4><span class="ic" style="background:var(--accent-soft);color:var(--accent)">${I(ICON.shield, 16)}</span>Cómo se protege</h4><ul>
       <li>Arriesga solo el <b>${risk} % del capital</b> por operación.</li>
-      <li>Como mucho <b>${r.maxOpen} compras y ${r.maxOpenShort ?? r.maxOpen} ventas</b> abiertas a la vez.</li>
+      <li>Como mucho <b>${r.maxOpen} compras${sh ? ` y ${r.maxOpenShort ?? r.maxOpen} ventas` : ''}</b> abiertas a la vez.</li>
       <li>Si el capital cae un <b>${Math.round((s.settings.killSwitchPct || 0.3) * 100)} %</b> desde su máximo, <b>se para</b>.</li>
       <li>Cuenta comisiones reales: <b>${(s.settings.feePct * 100).toLocaleString('es-ES')} %</b> por orden más <b>${(s.settings.slippagePct * 100).toLocaleString('es-ES')} %</b> de deslizamiento.</li></ul></div>`);
 }
@@ -1234,7 +1253,7 @@ function renderLiga() {
   setHTML($('ligaL'), bots.map((b) => { const g = b.equity / 1000 - 1; return `<button data-bot="${b.id}" class="${b.id === lg.sel ? 'on' : ''}" aria-pressed="${b.id === lg.sel}"><span class="pos num">${posOf(b)}</span><span style="min-width:0"><span class="nm">${esc(b.nombre)}</span><br><span class="q">${esc(b.que)}</span></span><span class="e num">${eur(b.equity)}<small class="${tone(b.equity - 1000)}">${pct(g)}</small></span></button>`; }).join(''));
   const s = bots.find((b) => b.id === lg.sel);
   setHTML($('ligaSel'), `<b>${esc(s.nombre)}</b> · ${s.quieto ? 'no hace operaciones' : s.ops ? `${plural(s.ops, 'operación cerrada', 'operaciones cerradas')}, acierta ${Math.round(s.aciertos / s.ops * 100)} %` : 'aún sin operaciones cerradas'} · peor bajada ${pct(-s.dd)}`);
-  setText($('ligaN'), (days < 60 || ops < 50) ? `Aún es pronto: con pocas operaciones, el orden es casi suerte. Empieza a decir algo a partir de unas 50 por bot (tu bot lleva ${ops}).` : 'Ya hay bastantes operaciones para empezar a comparar, pero las diferencias pequeñas pueden seguir siendo suerte.');
+  setText($('ligaN'), 'Toca un bot y toda la página pasa a enseñar cómo va: su dinero, sus operaciones y qué le falta a cada moneda. ' + ((days < 60 || ops < 50) ? `Aún es pronto: con pocas operaciones, el orden es casi suerte. Empieza a decir algo a partir de unas 50 por bot (tu bot lleva ${ops}).` : 'Ya hay bastantes operaciones para empezar a comparar, pero las diferencias pequeñas pueden seguir siendo suerte.'));
   const box = $('ligaC'), W = Math.max(240, box.clientWidth), H = Math.max(220, box.clientHeight);
   const key = [W, H, d.updated, lg.sel, root.dataset.theme].join('|'); if (key === lg.key) return; lg.key = key;
   const t0 = d.start, t1 = Math.max(...bots.map((b) => b.curve.at(-1)[0]));
@@ -1260,7 +1279,9 @@ function renderLiga() {
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
   hit.addEventListener('pointerleave', () => { lx.style.display = 'none'; hideTip(); });
 }
-$('ligaL').addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) { lg.sel = b.dataset.bot; renderLiga(); $('ligaL').querySelector(`[data-bot="${lg.sel}"]`)?.focus(); } });
+$('ligaL').addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) { lg.sel = b.dataset.bot; renderLiga(); loadLevel?.(); $('ligaL').querySelector(`[data-bot="${lg.sel}"]`)?.focus(); } });
+$('viendoX').addEventListener('click', () => { lg.sel = 'actual'; renderLiga(); loadLevel?.(); });
+$('viendoM').addEventListener('click', () => { const y = $('radarH').getBoundingClientRect().top + scrollY - 90; scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
 new ResizeObserver(() => { lg.key = ''; renderLiga(); }).observe($('ligaC'));
 const pollLiga = () => fetch('liga.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { lg.data = d; renderLiga(); } }).catch(() => {});
 if (window.NUBE) { pollLiga(); setInterval(pollLiga, 300_000); }
@@ -1271,9 +1292,15 @@ function render(s) {
   s._views = s.symbols.map((sym) => marketView(s, sym));
   const rb = Object.values(s.radar || {}).find((r) => r.btcDown != null);
   s._btcUp = rb ? !rb.btcDown : s.context?.btcUp ?? null;
-  if (s.aggr && s.aggr.level !== ag.shown) { // se ha cambiado de cuenta: se repinta todo desde cero
-    if (ag.shown != null) { chartKey = ''; barsKey = ''; seenEvent = null; firstRender = true; $('tradesTbl').innerHTML = ''; }
-    ag.shown = s.aggr.level;
+  const cuenta = (s.bot?.id || '') + '|' + (s.aggr?.level ?? '');
+  if (cuenta !== ag.shown) { // se ha cambiado de cuenta: se repinta todo desde cero
+    if (ag.shown != null) { chartKey = ''; barsKey = ''; seenEvent = null; firstRender = true; $('tradesTbl').innerHTML = ''; $('radar').innerHTML = ''; $('radar')._h = null; }
+    ag.shown = cuenta;
+    const b = s.bot;
+    $('viendo').hidden = !b; $('aggr').classList.toggle('off', !!b); $('agR').disabled = !!b;
+    document.body.classList.toggle('quieto', !!b?.quieto); document.body.classList.toggle('viendo-bot', !!b);
+    if (b) setText($('viendoN'), b.nombre);
+    for (const x of document.querySelectorAll('.bn')) x.textContent = b ? '· ' + b.nombre + ' ' : '';
   }
   renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderBand(s); renderAggr(s); renderSteps(s);
   renderPositions(s); renderRadar(s); renderHistory(s); renderFeed(s); renderBrain(s);
@@ -1348,7 +1375,8 @@ function renderCoin() {
   // Niveles: los de la operación abierta o, si no hay, a qué precio entraría el bot
   const r = S.radar?.[sym] || {}, lv = [];
   if (op) {
-    lv.push({ v: op.entry, c: 'var(--text-2)', t: 'Entrada' }, { v: op.stop, c: 'var(--bad)', t: 'Stop' });
+    lv.push({ v: op.entry, c: 'var(--text-2)', t: 'Entrada' });
+    if (op.stop != null) lv.push({ v: op.stop, c: 'var(--bad)', t: 'Stop' });
     if (op.tp != null) lv.push({ v: op.tp, c: 'var(--good)', t: 'Objetivo' });
   } else {
     if (r.hh != null) lv.push({ v: r.hh, c: 'var(--good)', t: 'Compra si supera', opt: true });
@@ -1496,6 +1524,7 @@ if (window.NUBE) {
   // Con esos precios se recalculan aquí el capital, las operaciones abiertas y el radar.
   // Las decisiones (abrir, stop, objetivo) las toma el bot en su pasada, revisando todas las velas.
   let base = null, wsOk = false, wsTimer = null;
+  const subs = new Set(); // monedas con el precio en vivo
   const live = {}; // símbolo -> { price, chg24 }
   window.livePrices = () => wsOk;
   const overlay = (b) => {
@@ -1534,19 +1563,25 @@ if (window.NUBE) {
   };
   // El nivel 5 está en estado.json y los demás en nivel-N.json. Si falta el archivo, se vuelve al normal.
   const getState = async () => {
-    const n = ag.want;
+    const n = ag.want, bot = lg.sel;
     const get = (f) => fetch(f + '?t=' + Date.now(), { cache: 'no-store' });
+    if (bot !== 'actual') { // otro bot de la liga
+      const r = await get(`bot-${bot}.json`);
+      if (lg.sel !== bot) return null;
+      if (r.ok) { const b = await r.json(); return lg.sel === bot ? b : null; }
+      lg.sel = 'actual'; renderLiga();
+    }
     let r = n && n !== 5 ? await get(`nivel-${n}.json`) : null;
     if (r && r.status === 404) { ag.want = null; r = null; }
     const b = await (r && r.ok ? r : await get('estado.json')).json();
-    return n === ag.want || ag.want == null ? b : null; // si mientras tanto se movió la barra, esta respuesta ya no vale
+    return lg.sel === 'actual' && (n === ag.want || ag.want == null) ? b : null; // si mientras tanto se movió la barra, esta respuesta ya no vale
   };
   const poll = () => getState().then((b) => {
     if (!b) return;
-    const first = !base;
     base = b;
     onData(overlay(b));
-    if (first && b.symbols?.length) connectLive(b.symbols);
+    const nuevas = (b.symbols || []).filter((x) => !subs.has(x)); // al ver otro bot puede haber monedas nuevas
+    if (nuevas.length) { for (const x of nuevas) subs.add(x); connectLive(nuevas); }
   }).catch(() => {});
   loadLevel = poll;
   poll();
