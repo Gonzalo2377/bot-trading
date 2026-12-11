@@ -1,10 +1,11 @@
 // Avisos en el móvil con ntfy (https://ntfy.sh), gratis y sin cuenta. Se activan creando en GitHub el secreto AVISOS_TEMA
 // con el nombre del "tema" al que está suscrita la app del móvil. Sin ese secreto, esto no hace nada.
+// Van con prioridad alta (4): con la normal, Android los retrasa cuando el móvil está en reposo.
 // nube/avisos.json guarda hasta qué momento se ha avisado ya, para no repetir, y cuál fue la última prueba.
 import fs from 'node:fs/promises';
 import { tarjeta, nombre, logoURL, precio, euros } from './tarjeta.js';
 
-const PRUEBA = 3; // para mandar un aviso de prueba, se sube este número
+const PRUEBA = 4; // para mandar un aviso de prueba, se sube este número
 const rato = (ms) => { const h = Math.round(ms / 36e5); return h < 1 ? 'menos de 1 hora' : h === 1 ? '1 hora' : h < 48 ? `${h} horas` : `${Math.round(h / 24)} días`; };
 const MOTIVO = { stop: 'Saltó el stop', objetivo: 'Llegó al objetivo', tiempo: 'Se le acabó el tiempo' };
 const pct = (x) => (x < 0 ? '−' : '+') + Math.abs(x * 100).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
@@ -15,16 +16,16 @@ export function redacta(e) {
   if (d?.op === 'apertura') return {
     titulo: d.side === 'short' ? `🔻 Venta en corto: ${nombre(d.sym)}` : `🟢 Compra: ${nombre(d.sym)}`,
     texto: [`${d.side === 'short' ? 'Apuesta a que baja. ' : ''}${euros(d.coste)} a ${precio(d.entry)}`, d.gana == null ? '' : `🎯 Si sale bien: ${euros(d.gana, true)}`, `🛡️ Si sale mal: ${euros(-d.pierde)}`].filter(Boolean).join('\n'),
-    prioridad: 3, d,
+    prioridad: 4, d,
   };
   if (d?.op === 'cierre') return {
     titulo: `${d.pnl >= 0 ? '🎉' : '❌'} ${euros(d.pnl, true)} con ${nombre(d.sym)}`,
     texto: `${MOTIVO[d.reason] || 'Operación cerrada'} en ${rato(d.exitTime - d.entryTime)}${d.pnl < 0 && d.reason === 'stop' ? ', dentro del plan' : ''}\n💰 Tienes ${euros(d.capital)} (${pct(d.capital / d.inicio - 1)})`,
-    prioridad: d.pnl >= 0 ? 4 : 3, d,
+    prioridad: 4, d,
   };
   if (/^Interruptor/.test(e.text)) return { titulo: '🛑 El bot se ha parado', texto: 'Ha caído demasiado desde su máximo y no abrirá nada más. Toca revisarlo.', prioridad: 5 };
-  if (/^Límite de pérdida diaria/.test(e.text)) return { titulo: '😴 Descanso hasta mañana', texto: 'Hoy ha llegado a su límite de pérdidas y no abre más operaciones.', prioridad: 3 };
-  return { titulo: '🤖 El bot', texto: e.text.replace(/([A-Z0-9]+)USDT/g, '$1'), prioridad: 3 };
+  if (/^Límite de pérdida diaria/.test(e.text)) return { titulo: '😴 Descanso hasta mañana', texto: 'Hoy ha llegado a su límite de pérdidas y no abre más operaciones.', prioridad: 4 };
+  return { titulo: '🤖 El bot', texto: e.text.replace(/([A-Z0-9]+)USDT/g, '$1'), prioridad: 4 };
 }
 
 // velasDe: función moneda -> velas de 1 h. copia: archivo donde dejar la última imagen (para poder verla).
@@ -33,7 +34,7 @@ export async function avisar({ events, now, file, velasDe, copia, tema = process
   tema = tema.trim();
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(tema)) return console.log('Avisos: el secreto AVISOS_TEMA solo puede llevar letras, números y guiones (de 6 a 64).');
   const q = (s) => '=?UTF-8?B?' + Buffer.from(s).toString('base64') + '?='; // los títulos llevan tildes y emojis
-  const manda = async ({ titulo, texto, prioridad = 3, d }) => {
+  const manda = async ({ titulo, texto, prioridad = 4, d }) => {
     const icon = d ? logoURL(d.sym) : undefined;
     const foto = d && velasDe ? await tarjeta(d, velasDe(d.sym)) : null;
     let r = null;
