@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import { tarjeta, nombre, logoURL, precio, euros } from './tarjeta.js';
 
-const PRUEBA = 4; // para mandar un aviso de prueba, se sube este número
+const PRUEBA = 5; // para mandar un aviso de prueba, se sube este número
 const rato = (ms) => { const h = Math.round(ms / 36e5); return h < 1 ? 'menos de 1 hora' : h === 1 ? '1 hora' : h < 48 ? `${h} horas` : `${Math.round(h / 24)} días`; };
 const MOTIVO = { stop: 'Saltó el stop', objetivo: 'Llegó al objetivo', tiempo: 'Se le acabó el tiempo' };
 const pct = (x) => (x < 0 ? '−' : '+') + Math.abs(x * 100).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
