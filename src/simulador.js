@@ -523,7 +523,7 @@ async function runCloud() {
   } catch (e) {
     console.log('Liga: esta pasada no se pudo jugar (' + e.message + ')');
   }
-  await avisar({ events: mainTrader.events, now: mainTrader.now, file: path.join(CLOUD_DIR, 'avisos.json') });
+  await avisar({ events: mainTrader.events, now: mainTrader.now, file: path.join(CLOUD_DIR, 'avisos.json'), velasDe: (s) => markets.find((m) => m.sym === s)?.candles, copia: path.join(DOCS, 'aviso.png') });
   // La página: el mismo panel, avisado de que lee el estado de un archivo en vez de hablar con el simulador
   const html = (await fs.readFile(path.join(ROOT, 'src', 'panel.html'), 'utf8')).replace('<script>', '<script>window.NUBE = true;</script>\n<script>');
   await fs.writeFile(path.join(DOCS, 'index.html'), html);

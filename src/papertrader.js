@@ -38,8 +38,8 @@ export class PaperTrader {
     return e;
   }
 
-  log(text, kind = 'info') {
-    this.events.unshift({ t: this.now, text, kind });
+  log(text, kind = 'info', d) { // d: datos de la operación, para los avisos del móvil
+    this.events.unshift({ t: this.now, text, kind, ...(d && { d }) });
     if (this.events.length > 200) this.events.pop();
   }
 
@@ -169,7 +169,8 @@ const p = { sym, t, entry: fill, raw: rawPrice, qty, fee, side, stop: rawPrice -
       }
     }
     this.positions.set(sym, p);
-    this.log(`${side === 'short' ? 'Venta en corto' : 'Compra'} ${sym} a ${fmt(fill)} · stop ${fmt(p.stop)} · objetivo ${p.tp == null ? 'deja correr la ganancia' : fmt(p.tp)} · arriesga ${p.risk.toFixed(2)} €${sig.why ? ' · ' + sig.why : ''}`, 'buy');
+    this.log(`${side === 'short' ? 'Venta en corto' : 'Compra'} ${sym} a ${fmt(fill)} · stop ${fmt(p.stop)} · objetivo ${p.tp == null ? 'deja correr la ganancia' : fmt(p.tp)} · arriesga ${p.risk.toFixed(2)} €${sig.why ? ' · ' + sig.why : ''}`, 'buy',
+      { op: 'apertura', sym, side, entry: fill, stop: p.stop, tp: p.tp, coste: notional, pierde: p.risk + fee * 2, gana: p.tp == null ? null : qty * Math.abs(p.tp - fill) - fee * 2 });
   }
 
   // Cuánto se arriesga según la caída actual (1 = normal)
@@ -210,7 +211,8 @@ const p = { sym, t, entry: fill, raw: rawPrice, qty, fee, side, stop: rawPrice -
     this.trades.unshift(trade);
     if (this.trades.length > 5000) this.trades.pop();
     const why = { stop: 'saltó el stop', objetivo: 'objetivo alcanzado', tiempo: 'cerrada por tiempo', 'sin pérdida': 'stop en la entrada', 'stop que sigue al precio': 'stop que seguía al precio' }[reason] || reason;
-    this.log(`${p.side === 'short' ? 'Recompra (cierra el corto)' : 'Venta'} ${sym} a ${fmt(fill)} (${why}): ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} €`, pnl >= 0 ? 'good' : 'bad');
+    this.log(`${p.side === 'short' ? 'Recompra (cierra el corto)' : 'Venta'} ${sym} a ${fmt(fill)} (${why}): ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} €`, pnl >= 0 ? 'good' : 'bad',
+      { op: 'cierre', sym, side: p.side, entry: p.entry, exit: fill, entryTime: p.t, exitTime: t, pnl, reason, capital: this.equity(), inicio: this.startCapital });
   }
 
   // Guardar y recuperar el estado (para que el modo en directo sobreviva a un apagado)
@@ -281,7 +283,7 @@ const p = { sym, t, entry: fill, raw: rawPrice, qty, fee, side, stop: rawPrice -
       prices: Object.fromEntries(this.prices),
       trades: this.trades.slice(0, 60),
       stats: this.stats(),
-      events: this.events.slice(0, 60),
+      events: this.events.slice(0, 60).map(({ d, ...e }) => e),
       curve: this.equityCurve,
     };
   }
