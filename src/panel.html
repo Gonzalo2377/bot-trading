@@ -306,6 +306,32 @@
   /* Avisos y tooltip */
   .alert { margin-top: 16px; padding: 11px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-text); font-weight: 600; display:flex; gap: 10px; align-items:center; }
   .alert.bad { background: var(--bad-soft); color: var(--bad-text); }
+  /* Barra de agresividad */
+  .aggr { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin-top: 16px; }
+  .aggr > div { padding: 16px 18px; min-width: 0; }
+  .aggr-rec { border-left: 1px solid var(--line); background: var(--surface-2); border-radius: 0 var(--r) var(--r) 0; }
+  .aggr-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .aggr-h .n { font-size: 34px; font-weight: 700; letter-spacing: -.8px; line-height: 1.1; min-width: 1.2em; }
+  .aggr-h .w { font-weight: 700; font-size: 15px; }
+  .aggr-h .back { margin-left: auto; }
+  .aggr input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 8px 0 0; background: transparent; cursor: pointer; }
+  .aggr input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--good), var(--warn) 55%, var(--bad)); }
+  .aggr input[type=range]::-moz-range-track { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--good), var(--warn) 55%, var(--bad)); }
+  .aggr input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: var(--surface); border: 4px solid var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  .aggr input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 4px solid var(--text); }
+  .aggr input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  .aggr-ticks { display: flex; justify-content: space-between; padding: 0 2px; font-size: 12px; color: var(--text-2); }
+  .aggr-ticks span { width: 20px; text-align: center; line-height: 1.25; }
+  .aggr-ticks .rec { color: var(--accent); font-weight: 700; }
+  .aggr-ticks small { display: block; font-size: 9px; line-height: 1; }
+  .aggr-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .aggr-facts .k { font-size: 12px; color: var(--text-2); } .aggr-facts .v { font-weight: 700; font-size: 16px; }
+  .aggr-note { font-size: 12px; color: var(--text-2); margin-top: 10px; }
+  .aggr-rec h4 { margin: 0 0 6px; font-size: 14px; } .aggr-rec p { margin: 0 0 8px; font-size: 13.5px; }
+  .aggr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+  .aggr-chips span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); }
+  @media (max-width: 860px) { .aggr { grid-template-columns: 1fr; } .aggr-rec { border-left: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); } }
+
   /* Gráfico de una moneda */
   .rrow:not(.head) { cursor: pointer; }
   .rrow:not(.head):hover { background: var(--surface-2); }
@@ -410,6 +436,18 @@
       <div class="card kpi"><div class="label">Aciertos <button class="help" id="winHelp" data-help="">?</button></div><div class="v" id="kWin">–</div><div class="meter" id="kWinM"><i></i><b></b></div><div class="s" id="kWinS"></div></div>
       <div class="card kpi"><div class="label">Peor bajada <button class="help" id="ddHelp" data-help="">?</button></div><div class="v" id="kDD">–</div><div class="meter" id="kDDM"><i></i></div><div class="s" id="kDDS"></div></div>
     </div>
+  </section>
+
+  <section class="card aggr" id="aggr" hidden>
+    <div>
+      <div class="label">Agresividad <button class="help" data-help="Cuánto dinero arriesga el bot en cada operación. Cuanto más alta, más puede ganar y más puede caer. No cambia cuándo entra o sale.">?</button></div>
+      <div class="aggr-h"><span class="n num" id="agN">5</span><span class="w" id="agW"></span><button class="btn back" id="agBack" hidden>Volver al recomendado</button></div>
+      <input type="range" id="agR" min="1" max="10" step="1" value="5" aria-label="Agresividad del bot, del 1 al 10">
+      <div class="aggr-ticks" id="agT" aria-hidden="true"></div>
+      <div class="aggr-facts" id="agF"></div>
+      <div class="aggr-note" id="agNote"></div>
+    </div>
+    <div class="aggr-rec" id="agRec"></div>
   </section>
 
   <div class="sec-h"><h3>Así piensa el bot</h3><span class="sub">Cada revisión pasa por estos 7 pasos, de izquierda a derecha</span></div>
@@ -1089,13 +1127,61 @@ function renderHow(s) {
       <li>Cuenta comisiones reales: <b>${(s.settings.feePct * 100).toLocaleString('es-ES')} %</b> por orden más <b>${(s.settings.slippagePct * 100).toLocaleString('es-ES')} %</b> de deslizamiento.</li></ul></div>`);
 }
 
+// ---------- Barra de agresividad ----------
+// Lo que pasó con cada nivel en el pasado (node src/agresividad.js): peor caída de las dos listas y periodos, y en qué
+// acababan 1.000 € en 2025–hoy con las 12 monedas elegidas a ciegas (la prueba más justa).
+const AG_FALL = [4, 8, 11, 15, 18, 20, 24, 28, 31, 34], AG_END = [1064, 1128, 1193, 1269, 1327, 1415, 1452, 1362, 1255, 1197];
+const AG_WORD = ['Muy tranquilo', 'Muy tranquilo', 'Tranquilo', 'Tranquilo', 'Normal', 'Atrevido', 'Atrevido', 'Agresivo', 'Agresivo', 'Muy agresivo'];
+const ag = { want: Number(localStorage.getItem('agresividad')) || null, drag: false, rec: 5 };
+function renderAggr(s) {
+  const a = s.aggr; if (!a) return;
+  $('aggr').hidden = false;
+  if (!ag.drag) { const v = String(ag.want ?? a.level); if ($('agR').value !== v) $('agR').value = v; }
+  const n = Number($('agR').value), here = n === a.level;
+  // Recomendado: 5 siempre. Solo baja si la cuenta normal cae más que en todo el histórico (algo se habría roto).
+  const main = a.levels?.find((x) => x.n === a.base), dd = main ? main.dd : 0;
+  ag.rec = dd > 0.18 ? 2 : a.base;
+  setText($('agN'), String(n)); setText($('agW'), AG_WORD[n - 1]);
+  $('agBack').hidden = n === ag.rec;
+  setHTML($('agT'), AG_WORD.map((_, i) => `<span class="${i + 1 === ag.rec ? 'rec' : ''}">${i + 1}${i + 1 === ag.rec ? '<small>★</small>' : ''}</span>`).join(''));
+  const risk = s.equity * n / 1000;
+  setHTML($('agF'), `<div><div class="k">Arriesga por operación</div><div class="v num">${eur(risk, false, 1)}</div></div>
+    <div data-help="La mayor caída en las pruebas con datos de 2022 a hoy. En real puede ser peor."><div class="k">Peor caída en pruebas</div><div class="v num bad">−${AG_FALL[n - 1]} %</div></div>
+    <div data-help="En qué habrían acabado 1.000 € desde enero de 2025 con 12 monedas elegidas sin saber lo que pasó después. No garantiza nada."><div class="k">1.000 € desde 2025, en pruebas</div><div class="v num">${eur(AG_END[n - 1], false, 0)}</div></div>`);
+  const why = n >= 9 ? 'Con 9 o 10, en 2022 habría caído más del 30 % y se habría parado solo.' : n >= 8 ? 'A partir de 8 cae más y en las pruebas dejó de ganar más.' : n >= 6 ? 'Gana algo más en las pruebas, a cambio de caídas mayores.' : n === 5 ? 'El equilibrio entre ganar y caer.' : 'Menos sustos, pero gana menos.';
+  setText($('agNote'), why + (isCloud() ? ` Cada nivel es una cuenta ficticia aparte que empezó con 1.000 € el ${dateShort(s.state.start)}${here ? '.' : '. Cargando la del nivel ' + n + '…'}` : ' Vale para las próximas operaciones; las abiertas siguen igual.'));
+  // Cómo está el mercado
+  const tot = s._views.filter((v) => v.buy.length).length, upN = s._views.filter((v) => v.buy[0]?.ok).length, c = s.context || {};
+  const chips = [s._btcUp == null ? '' : 'Bitcoin ' + (s._btcUp ? 'alcista' : 'bajista'), tot ? `${upN} de ${tot} monedas al alza` : '', c.fng == null ? '' : 'Ánimo: ' + fngWord(c.fng)].filter(Boolean);
+  const mk = s._btcUp == null || !tot ? '' : s._btcUp && upN >= tot / 2 ? 'El mercado acompaña a las compras.' : !s._btcUp && upN < tot / 2 ? 'El mercado baja: ahora lo normal es ver pocas compras y, si acaso, ventas en corto.' : 'El mercado está dividido: lo normal es ver pocas operaciones.';
+  setHTML($('agRec'), `<h4>Recomendado ahora: <span class="num" style="color:var(--accent)">${ag.rec}</span></h4><div class="aggr-chips">${chips.map((x) => `<span>${x}</span>`).join('')}</div>` + (ag.rec === a.base
+    ? `<p>${mk}</p><p class="muted">Aun así, lo mejor es dejarla en ${ag.rec}. Probamos ocho formas de subirla y bajarla según el mercado y ninguna ganó de forma fiable.</p>`
+    : `<p>El bot ha caído un ${Math.round(dd * 100)} %, más que en todas las pruebas. Conviene bajarla hasta saber qué pasa.</p>`));
+}
+// En la nube cada nivel es un archivo; en local se avisa al simulador
+let loadLevel = null;
+function setLevel(n) {
+  ag.want = n; localStorage.setItem('agresividad', n);
+  $('agR').value = n;
+  if (window.NUBE) loadLevel?.(); else fetch('/control?accion=agresividad&nivel=' + n, { method: 'POST' }).then(() => { ag.want = null; });
+  if (S) renderAggr(S);
+}
+$('agR').addEventListener('input', () => { ag.drag = true; if (S) renderAggr(S); });
+$('agR').addEventListener('change', () => { ag.drag = false; setLevel(Number($('agR').value)); });
+$('agBack').addEventListener('click', () => setLevel(ag.rec));
+if (!window.NUBE) ag.want = null; // en local manda el simulador
+
 // ---------- Render principal ----------
 function render(s) {
   s._curve = s.curve.concat(s.now ? [{ t: s.now, v: s.equity }] : []);
   s._views = s.symbols.map((sym) => marketView(s, sym));
   const rb = Object.values(s.radar || {}).find((r) => r.btcDown != null);
   s._btcUp = rb ? !rb.btcDown : s.context?.btcUp ?? null;
-  renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderSteps(s);
+  if (s.aggr && s.aggr.level !== ag.shown) { // se ha cambiado de cuenta: se repinta todo desde cero
+    if (ag.shown != null) { chartKey = ''; barsKey = ''; seenEvent = null; firstRender = true; $('tradesTbl').innerHTML = ''; }
+    ag.shown = s.aggr.level;
+  }
+  renderTop(s); renderNow(s); renderHero(s); renderChart(s); renderAggr(s); renderSteps(s);
   renderPositions(s); renderRadar(s); renderHistory(s); renderFeed(s); renderBrain(s);
   if (cm.sym) renderCoin();
   if (firstRender) { renderHow(s); firstRender = false; }
@@ -1352,12 +1438,23 @@ if (window.NUBE) {
     ws.onclose = () => { wsOk = false; setTimeout(() => connectLive(symbols), 5000); };
     ws.onerror = () => ws.close();
   };
-  const poll = () => fetch('estado.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((b) => {
+  // El nivel 5 está en estado.json y los demás en nivel-N.json. Si falta el archivo, se vuelve al normal.
+  const getState = async () => {
+    const n = ag.want;
+    const get = (f) => fetch(f + '?t=' + Date.now(), { cache: 'no-store' });
+    let r = n && n !== 5 ? await get(`nivel-${n}.json`) : null;
+    if (r && r.status === 404) { ag.want = null; r = null; }
+    const b = await (r && r.ok ? r : await get('estado.json')).json();
+    return n === ag.want || ag.want == null ? b : null; // si mientras tanto se movió la barra, esta respuesta ya no vale
+  };
+  const poll = () => getState().then((b) => {
+    if (!b) return;
     const first = !base;
     base = b;
     onData(overlay(b));
     if (first && b.symbols?.length) connectLive(b.symbols);
   }).catch(() => {});
+  loadLevel = poll;
   poll();
   setInterval(poll, 60_000);
 } else {

@@ -66,12 +66,15 @@ const slowExtras = (markets) =>
     }),
   }));
 
-const newTrader = () =>
+// Barra de agresividad: del 1 al 10. El nivel es el riesgo por operación (5 = 0,5 %, 10 = 1 %). node src/agresividad.js
+const BASE_LEVEL = Math.round(S.riskPct * 1000);
+let level = BASE_LEVEL;
+const newTrader = (lv = level) =>
   new PaperTrader({
     capital: config.initialCapital,
     feePct: X.feePct,
     slippagePct: X.slippagePct,
-    riskPct: S.riskPct,
+    riskPct: lv / 1000,
     dailyLossLimitPct: config.dailyLossLimitPct,
     killSwitchPct: S.killSwitchPct,
     strategy,
@@ -450,9 +453,14 @@ async function runCloud() {
   if (!markets.some((m) => m.sym === 'BTCUSDT')) throw new Error('Sin velas de Bitcoin: no se puede decidir nada. Se deja el estado anterior.');
   symbols = markets.map((m) => m.sym);
   const extra = slowExtras(markets);
-  const step = makeStepper({ markets, strategy: stepStrategy, trader, brain, rules: RULES, ctxAt, tf: TF, extra });
+  const brainSaved = brain ? JSON.stringify(brain) : null; // lo que sabe el cerebro el día de arranque, igual para todos los niveles
   const first = Math.min(...markets.map((m) => m.candles[0].t));
   const end = Math.max(...markets.map((m) => m.candles.at(-1).t));
+  // Una cuenta completa por cada nivel de agresividad (1 a 10): mismas señales, distinto riesgo. La barra del panel elige cuál se ve.
+  const simulate = (lv) => {
+  let br = brain;
+  if (lv !== BASE_LEVEL) { trader = newTrader(lv); br = brainSaved ? newBrain() : null; br?.load(JSON.parse(brainSaved)); }
+  const step = makeStepper({ markets, strategy: stepStrategy, trader, brain: br, rules: RULES, ctxAt, tf: TF, extra });
   trader.now = start;
   trader.log(`Bot en la nube en marcha desde el ${new Date(start).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' })}. Revisa los precios cada hora con dinero ficticio.`);
   trader.sampleEquity();
@@ -467,6 +475,13 @@ async function runCloud() {
   }
   trader.now = Math.max(start, end + TF_MS[TF]);
   trader.sampleEquity();
+  return trader;
+  };
+  const accounts = new Map();
+  const mainTrader = trader;
+  for (let lv = 1; lv <= 10; lv++) { trader = mainTrader; accounts.set(lv, simulate(lv)); }
+  trader = mainTrader;
+  levelSummary = [...accounts].map(([n, x]) => ({ n, equity: x.equity(), dd: x.maxDD || 0, trades: x.trades.length, open: x.positions.size }));
 
   // Radar, Bitcoin y minigráficos con la última vela cerrada
   const longX = LTF !== TF ? extra.find((x) => x.strategy === strategy) : { tf: TF, markets };
@@ -481,7 +496,11 @@ async function runCloud() {
   priceSeries = () => Object.fromEntries(markets.map((m) => [m.sym, seriesFrom(m.candles.slice(-72).map((x) => x.c))]));
 
   Object.assign(state, { status: 'en marcha', connected: true, updated: Date.now(), lastCandle: end, start });
-  await fs.writeFile(path.join(DOCS, 'estado.json'), payload());
+  for (const [lv, x] of accounts) {
+    trader = x; level = lv;
+    await fs.writeFile(path.join(DOCS, lv === BASE_LEVEL ? 'estado.json' : `nivel-${lv}.json`), payload());
+  }
+  trader = mainTrader; level = BASE_LEVEL;
   // La página: el mismo panel, avisado de que lee el estado de un archivo en vez de hablar con el simulador
   const html = (await fs.readFile(path.join(ROOT, 'src', 'panel.html'), 'utf8')).replace('<script>', '<script>window.NUBE = true;</script>\n<script>');
   await fs.writeFile(path.join(DOCS, 'index.html'), html);
@@ -490,6 +509,7 @@ async function runCloud() {
 }
 
 // ---------- Panel web ----------
+let levelSummary = null; // en la nube: cómo va la cuenta de cada nivel de agresividad
 const panelHtml = await fs.readFile(path.join(ROOT, 'src', 'panel.html'), 'utf8');
 const clients = new Set();
 
@@ -512,7 +532,8 @@ const payload = () =>
     longTf: LTF,
     brain: brain?.summary() ?? null,
     context: contextNow(),
-    settings: { feePct: X.feePct, slippagePct: X.slippagePct, riskPct: S.riskPct, killSwitchPct: S.killSwitchPct },
+    aggr: { level, base: BASE_LEVEL, levels: levelSummary },
+    settings: { feePct: X.feePct, slippagePct: X.slippagePct, riskPct: trader.riskPct, killSwitchPct: S.killSwitchPct },
   });
 
 if (!CLOUD) setInterval(() => {
@@ -539,6 +560,14 @@ if (!CLOUD) http
       if (a === 'pausa') state.paused = !state.paused;
       if (a in SPEEDS) state.speed = SPEEDS[a];
       if (a === 'reiniciar' && restartReplay) restartReplay();
+      if (a === 'agresividad') {
+        const n = Math.round(Number(url.searchParams.get('nivel')));
+        if (n >= 1 && n <= 10 && n !== level) {
+          level = n;
+          trader.riskPct = n / 1000;
+          trader.log(`Agresividad en ${n}: las próximas operaciones arriesgan un ${(n / 10).toLocaleString('es-ES')} % del capital. Las abiertas siguen igual.`);
+        }
+      }
       if (a === 'solo_cierre' || a === 'operar') {
         trader.closeOnly = a === 'solo_cierre';
         trader.log(trader.closeOnly ? 'Modo SOLO CERRAR: no abrirá operaciones nuevas; las abiertas siguen con su stop y su objetivo.' : 'Modo OPERAR: vuelve a abrir operaciones cuando haya señal.');

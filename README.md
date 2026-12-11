@@ -71,6 +71,7 @@ node src/regla_btc.js           # ¿y si se quita la regla "10 % peor que Bitcoi
 node src/afinar_cortos.js       # afinar todos los ajustes de las ventas en corto y examinarlos a ciegas
 node src/afinar_compras.js      # lo mismo con las compras, los huecos, el riesgo y el tamaño de vela
 node src/afinar_examen.js       # examen de los mejores con criptos que no se usaron para afinar
+node src/agresividad.js         # la barra de agresividad (niveles 1 a 10) y si conviene moverla según el mercado
 ```
 
 ## Qué hay en cada archivo
