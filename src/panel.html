@@ -121,19 +121,36 @@
   .help:hover, .help:focus-visible { color: var(--text); border-color: var(--text-2); }
 
   /* ---------- Cadena de pasos ---------- */
-  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .step { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 13px; align-items: start; padding: 18px; border-left: 1px solid var(--line); }
-  .step:first-child { border-left: 0; }
-  .node { grid-row: span 3; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); transition: color .4s, background .4s; }
-  .step.ok .node { background: var(--good-soft); color: var(--good-text); }
-  .step.wait .node { background: var(--warn-soft); color: var(--warn-text); }
-  .step.hot .node { background: var(--accent-soft); color: var(--accent); }
-  .step.bad .node { background: var(--bad-soft); color: var(--bad-text); }
-  .step .t { font-size: 12.5px; color: var(--text-2); }
-  .step .v { font-size: 18px; font-weight: 700; letter-spacing: -.2px; line-height: 1.25; margin-top: 1px; }
-  .step .d { font-size: 13px; color: var(--text-2); line-height: 1.4; margin-top: 3px; }
-  @media (max-width: 1100px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .step:nth-child(odd) { border-left: 0; } .step:nth-child(n+3) { border-top: 1px solid var(--line); } }
-  @media (max-width: 620px) { .steps { grid-template-columns: 1fr; } .step { border-left: 0; padding: 14px 16px; } .step + .step { border-top: 1px solid var(--line); } }
+  /* Los 7 pasos: la línea se ilumina hasta donde ha llegado el bot de verdad */
+  .flow { padding: 20px 14px 18px; }
+  .steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .step { position: relative; text-align: center; padding: 0 7px; cursor: default; }
+  .node { width: 46px; height: 46px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; background: var(--surface-2); border: 2px solid var(--line-2); color: var(--text-3); position: relative; z-index: 1; transition: border-color .4s, color .4s, background .4s; }
+  .step.ok .node { border-color: var(--good); color: var(--good-text); background: var(--good-soft); }
+  .step.wait .node { border-color: var(--warn); color: var(--warn-text); background: var(--warn-soft); }
+  .step.hot .node { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); animation: ring 1.8s ease-out infinite; }
+  .step.bad .node { border-color: var(--bad); color: var(--bad-text); background: var(--bad-soft); }
+  .step.here .node { animation: ring 1.8s ease-out infinite; }
+  .step.wait { --ring: var(--warn); } .step.bad { --ring: var(--bad); } .step.ok { --ring: var(--good); }
+  @keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring, var(--accent)) 45%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+  .step:not(:last-child)::after { content: ''; position: absolute; top: 22px; left: calc(50% + 23px); width: calc(100% - 46px); height: 2px; background: var(--line-2); }
+  .step.lit::after { background: linear-gradient(90deg, var(--good) 40%, color-mix(in srgb, var(--good) 25%, var(--surface)) 50%, var(--good) 60%); background-size: 300% 100%; animation: paso 2.4s linear infinite; }
+  @keyframes paso { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .step .n { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; color: var(--text-3); margin-top: 9px; text-transform: uppercase; }
+  .step .t { font-weight: 700; font-size: 13.5px; }
+  .step .v { font-size: 13px; font-weight: 600; margin-top: 4px; line-height: 1.3; }
+  .step .d { font-size: 12px; color: var(--text-2); line-height: 1.35; margin-top: 2px; }
+  .step.off .t, .step.off .v { color: var(--text-3); font-weight: 600; } .step.off .d { color: var(--text-3); }
+  @media (max-width: 1000px) {
+    .steps { grid-template-columns: 1fr; }
+    .step { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; text-align: left; padding: 0 0 16px; }
+    .step:last-child { padding-bottom: 0; }
+    .step .node { grid-row: span 4; margin: 0; }
+    .step .n { margin-top: 0; } .step .v { margin-top: 1px; }
+    .step:not(:last-child)::after { top: 46px; bottom: 0; left: 22px; width: 2px; height: auto; }
+    .step.lit::after { background: linear-gradient(180deg, var(--good) 40%, color-mix(in srgb, var(--good) 25%, var(--surface)) 50%, var(--good) 60%); background-size: 100% 300%; animation-name: pasov; }
+    @keyframes pasov { from { background-position: 0 100%; } to { background-position: 0 0; } }
+  }
 
   /* ---------- Rejilla principal ---------- */
   .main { display:grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 18px; }
@@ -459,7 +476,7 @@
     <div class="liga-n" id="ligaN"></div>
   </section>
 
-  <div class="sec-h noquieto"><h3>Así piensa el bot</h3><span class="sub">Lo que ve y lo que va a hacer</span></div>
+  <div class="sec-h noquieto"><h3>Así piensa el bot</h3><span class="sub">Paso a paso, hasta dónde ha llegado ahora</span></div>
   <section class="card flow noquieto"><div class="steps" id="steps"></div></section>
 
   <div class="main">
@@ -846,54 +863,59 @@ function renderChart(s) {
 }
 
 // ---------- Cadena de pasos ----------
+const STEP_HELP = [
+  'Lee en Binance el precio de cada moneda.',
+  'Mira qué monedas van hacia arriba y cómo está Bitcoin.',
+  'Comprueba si alguna moneda cumple todas las condiciones para comprar o para vender en corto. Si no hay ninguna, no pasa de aquí.',
+  'Opina sobre la señal según lo aprendido. Hasta demostrar que acierta, no descarta ninguna.',
+  'Decide cuánto arriesgar y mira si quedan huecos para otra operación.',
+  'Abre la operación en la siguiente revisión, si la señal aguanta.',
+  'Vigila cada operación abierta hasta que llega a su stop o a su objetivo.',
+];
+// Los pasos muestran el recorrido real de ahora mismo: se iluminan hasta donde ha llegado y el resto queda apagado
 function renderSteps(s) {
-  const views = s._views, live = isLive(), ps = s.positions, nc = nextCheck();
+  const views = s._views, live = isLive(), ps = s.positions, nc = nextCheck(), b = s.brain;
   const names = (a) => a.slice(0, 3).map((v) => short(v.sym)).join(', ') + (a.length > 3 ? ' y más' : '');
-  const box = $('steps');
   const known = views.filter((v) => v.buy.length);
-  const listo = !!known.length && !/arrancando|estudiando/.test(s.state.status);
+  const ready0 = known.length && !/arrancando|estudiando/.test(s.state.status);
+  const conn = !live || s.state.connected, shorts = !!s.strategy.short;
+  const up = known.filter((v) => v.buy[0].ok).length;
 
-  // 1. El mercado
-  const up = known.filter((v) => v.buy[0].ok).length, shorts = !!s.strategy.short;
-  const baja = s._btcUp === false && up < known.length / 2, sube = s._btcUp && up >= known.length / 2;
-  const mercado = [baja ? ICON.down : sube ? ICON.up : ICON.chart, sube ? 'ok' : 'wait', '¿Cómo está el mercado?', baja ? 'Bajando' : sube ? 'Subiendo' : 'Mezclado',
-    `${up === 0 ? 'Ninguna moneda sube' : `${up} de ${known.length} monedas suben`}${baja ? (shorts ? ': busca vender en corto' : ': toca esperar') : sube ? ': busca comprar' : ''}`];
-
-  // 2. Oportunidades (sin contar las monedas en las que ya está dentro)
-  const nL = ps.filter((p) => p.side !== 'short').length, nS = ps.length - nL;
+  // Oportunidades, sin contar las monedas en las que ya está dentro
+  const nL = ps.filter((p) => p.side !== 'short').length, nS = ps.length - nL, maxS = s.rules.maxOpenShort ?? s.rules.maxOpen;
   const all = (a) => a.length > 0 && a.every((x) => x.ok);
-  const free = views.filter((v) => !v.op && !v.pending);
-  const opp = free.flatMap((v) => [
+  const opp = views.filter((v) => !v.op && !v.pending).flatMap((v) => [
     ...(v.nearBuy || all(v.buy) ? [{ sym: v.sym, side: 'buy', ready: all(v.buy), dist: v.buy.at(-1).dist, full: nL >= s.rules.maxOpen }] : []),
-    ...(shorts && (v.nearSell || all(v.sell)) ? [{ sym: v.sym, side: 'sell', ready: all(v.sell), dist: v.sell.at(-1).dist, full: nS >= (s.rules.maxOpenShort ?? s.rules.maxOpen) }] : []),
+    ...(shorts && (v.nearSell || all(v.sell)) ? [{ sym: v.sym, side: 'sell', ready: all(v.sell), dist: v.sell.at(-1).dist, full: nS >= maxS }] : []),
   ]).sort((a, b) => a.dist - b.dist);
-  const ready = opp.filter((o) => o.ready), verb = (o) => (o.side === 'sell' ? 'vender en corto' : 'comprar');
-  let op2;
-  if (s.killed) op2 = [ICON.alert, 'bad', 'Parado', 'Cayó demasiado y no abre nada más'];
-  else if (s.dayBlocked) op2 = [ICON.pause, 'wait', 'Hoy ya no', 'Llegó al límite de pérdidas del día'];
-  else if (s.closeOnly) op2 = [ICON.pause, 'wait', 'En pausa', 'Solo cierra lo que tiene abierto'];
-  else if (s.pending.length) op2 = [ICON.zap, 'hot', 'Entrando en ' + s.pending.slice(0, 3).map(short).join(', '), 'Saldrá abierta en un rato'];
-  else if (ready.length && ready.every((o) => o.full)) op2 = [ICON.target, 'wait', 'Sí, ' + names(ready), 'Pero ya tiene el máximo de operaciones abiertas'];
-  else if (ready.length) { const r = ready.filter((o) => !o.full); op2 = [ICON.target, 'hot', 'Sí, ' + names(r), `Si aguanta hasta ${live ? 'las ' + hhmm(nc) : 'el cierre'}, va a ${verb(r[0])}`]; }
-  else if (opp.length) op2 = [ICON.target, 'wait', 'Casi: ' + short(opp[0].sym), `Le falta un ${pct(opp[0].dist, 1, false)} para ${verb(opp[0])}`];
-  else op2 = [ICON.target, '', 'No, ninguna', 'Esperar también es parte del plan'];
+  const ready = opp.filter((o) => o.ready), go = ready.filter((o) => !o.full);
+  const verb = (o) => (o.side === 'sell' ? 'vender en corto' : 'comprar');
+  const blocked = s.killed ? 'Parado por seguridad' : s.dayBlocked ? 'Hoy ya no abre más' : s.closeOnly ? 'En pausa' : '';
 
-  // 3. Lo que tiene abierto
+  // Hasta qué paso ha llegado (de 0 a 6)
+  const at = !conn || !ready0 ? 0 : s.pending.length ? 5 : !ready.length ? 2 : blocked || !go.length ? 4 : 5;
   const pnl = ps.reduce((a, p) => a + p.pnl, 0);
-  const abierto = ps.length
-    ? [ICON.case, pnl >= 0 ? 'ok' : 'bad', '¿Qué tiene abierto?', `${plural(ps.length, 'operación', 'operaciones')}: <span class="num ${tone(pnl)}">${eur(pnl, true)}</span>`, [nL ? 'Compra: ' + names(ps.filter((p) => p.side !== 'short')) : '', nS ? 'Corto: ' + names(ps.filter((p) => p.side === 'short')) : ''].filter(Boolean).join(' · ')]
-    : [ICON.case, '', '¿Qué tiene abierto?', 'Nada', 'Tiene todo el dinero libre'];
-
-  // 4. La próxima revisión
-  const cuando = [ICON.clock, '', '¿Cuándo vuelve a decidir?', live ? `A las <span class="num">${hhmm(nc)}</span>` : 'Cada 4 horas', live ? 'Dentro de ' + dur(nc - Date.now() + 10000) : 'Al acabar cada vela de 4 h'];
-
+  const sig = s.pending.length ? ['ok', 'Sí: ' + s.pending.slice(0, 3).map(short).join(', '), 'Ha cumplido todo']
+    : ready.length ? ['ok', 'Sí: ' + names(go.length ? go : ready), 'Cumple todo para ' + verb((go.length ? go : ready)[0])]
+    : opp.length ? ['wait', 'Casi: ' + short(opp[0].sym), `Le falta un ${pct(opp[0].dist, 1, false)} para ${verb(opp[0])}`]
+    : ['wait', 'Ninguna', 'Se queda aquí hasta que salga una'];
   const steps = [
-    listo ? mercado : [ICON.chart, '', '¿Cómo está el mercado?', '…', 'Mirando los precios'],
-    listo ? [op2[0], op2[1], '¿Ve alguna oportunidad?', op2[2], op2[3]] : [ICON.target, '', '¿Ve alguna oportunidad?', '…', ''],
-    abierto, cuando,
+    ['Datos', ICON.data, !conn ? 'bad' : ready0 ? 'ok' : 'wait', !conn ? 'Reconectando…' : ready0 ? `${s.symbols.length} precios leídos` : 'Leyendo precios…', live ? (isCloud() && !window.livePrices?.() ? 'De Binance' : 'En vivo, de Binance') : 'Datos históricos'],
+    ['Indicadores', ICON.chart, 'ok', `${up} de ${known.length} al alza`, `Bitcoin ${s._btcUp == null ? '–' : s._btcUp ? 'alcista' : 'bajista'}`],
+    ['Señales', ICON.target, ...sig],
+    ['Cerebro', ICON.brain, 'ok', !b ? 'Apagado' : at < 3 ? 'En espera' : b.trusted ? 'Le da el visto bueno' : 'La deja pasar', !b ? 'No opina' : b.trusted ? 'Descarta las malas' : 'Aún aprende, no manda'],
+    ['Riesgo', ICON.shield, blocked ? 'bad' : at === 4 ? 'wait' : 'ok', blocked || (at === 4 ? 'No quedan huecos' : `Arriesga ${eur(s.equity * s.settings.riskPct)}`), `${nL}/${s.rules.maxOpen} compras` + (shorts ? ` · ${nS}/${maxS} cortos` : '')],
+    ['Ejecución', ICON.zap, s.pending.length ? 'hot' : 'wait', s.pending.length ? 'Entrando en ' + s.pending.slice(0, 3).map(short).join(', ') : at === 5 ? 'Orden preparada' : 'Sin órdenes', s.pending.length ? 'Saldrá abierta en un rato' : live ? (at === 5 ? `Entra a las ${hhmm(nc)} si aguanta` : `Vuelve a mirar a las ${hhmm(nc)}`) : 'Al acabar cada vela de 4 h'],
+    ['Posiciones', ICON.case, pnl >= 0 ? 'ok' : 'bad', ps.length ? `${plural(ps.length, 'abierta', 'abiertas')} · <span class="num ${tone(pnl)}">${eur(pnl, true)}</span>` : 'Ninguna abierta', ps.length ? [nL ? 'Compra: ' + names(ps.filter((p) => p.side !== 'short')) : '', nS ? 'Corto: ' + names(ps.filter((p) => p.side === 'short')) : ''].filter(Boolean).join(' · ') : 'Todo el dinero libre'],
   ];
-  if (!box.children.length) box.innerHTML = steps.map((x) => `<div class="step"><div class="node"></div><div class="t">${x[2]}</div><div class="v"></div><div class="d"></div></div>`).join('');
-  steps.forEach((x, i) => { const el = box.children[i]; el.className = 'step ' + x[1]; setHTML(el.querySelector('.node'), I(x[0], 21)); setHTML(el.querySelector('.v'), x[3]); setText(el.querySelector('.d'), x[4]); });
+  const box = $('steps');
+  if (!box.children.length) box.innerHTML = steps.map((x, i) => `<div class="step" data-help="${esc(STEP_HELP[i])}"><div class="node">${I(x[1], 20)}</div><div class="n">Paso ${i + 1}</div><div class="t">${x[0]}</div><div class="v"></div><div class="d"></div></div>`).join('');
+  steps.forEach((x, i) => {
+    const el = box.children[i], on = i <= at || (i === 6 && ps.length) || (i === 4 && blocked);
+    const cls = 'step ' + (on ? x[2] : 'off') + (i < at ? ' lit' : '') + (i === at ? ' here' : '');
+    if (el.className !== cls) el.className = cls; // sin tocarlo si no cambia, para no cortar la animación
+    setHTML(el.querySelector('.v'), x[3]); setText(el.querySelector('.d'), x[4]);
+  });
 }
 const fngWord = (f) => (f < 25 ? 'miedo extremo' : f < 45 ? 'miedo' : f <= 55 ? 'neutral' : f <= 75 ? 'codicia' : 'codicia extrema');
 
