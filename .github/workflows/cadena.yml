@@ -1,23 +1,45 @@
 # Despertador del bot. Las tareas programadas de GitHub (schedule) llegan tarde o no llegan
 # (en un día lanzó 1 de 40), así que esta cadena se relanza sola:
 #   espera ~25 min en el entorno "espera" (sin gastar minutos) -> lanza una pasada del bot -> se relanza a sí misma.
+# Hay DOS cadenas iguales, "a" y "b": al despertar, cada una mira si la otra sigue viva y, si no, la arranca.
+# (El 11-12-2026 GitHub canceló la espera de la única que había y el bot se quedó parado.)
 # El entorno "espera" necesita un "Wait timer" de 25 minutos (Settings -> Environments -> espera).
 # Si no lo tiene, la cadena se para sola en vez de lanzarse en bucle.
 name: Cadena (despertador)
+run-name: Despertador ${{ inputs.cual || 'a' }}
 
 on:
   workflow_dispatch:        # botón "Run workflow" para (re)arrancar la cadena
+    inputs:
+      cual:
+        description: Qué despertador arrancar
+        type: choice
+        options: [a, b]
+        default: a
   push:
     branches: [main]
     paths: ['.github/workflows/cadena.yml']
   schedule:
-    - cron: '23 */4 * * *'  # por si la cadena se rompe, la rearranca (si GitHub lo lanza)
+    - cron: '23 */4 * * *'  # por si se rompen las dos, las rearranca (si GitHub lo lanza)
 
 concurrency:
-  group: cadena
-  cancel-in-progress: false # la nueva espera a que acabe la anterior; como GitHub deja solo una en cola, nunca hay dos cadenas
+  group: cadena-${{ inputs.cual || 'a' }}
+  cancel-in-progress: false # la nueva espera a que acabe la anterior; como GitHub deja solo una en cola, nunca se multiplican
 
 jobs:
+  # Al rearrancar (por un cambio o por la tarea programada), el bot pasa ya, sin esperar
+  ya:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh workflow run bot.yml --ref main
+
   despertar:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,15 +49,25 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      YO: ${{ inputs.cual || 'a' }}
     steps:
       - name: Lanzar una pasada del bot y la siguiente espera
         run: |
           creada=$(gh api "repos/$GH_REPO/actions/runs/${{ github.run_id }}" --jq .created_at)
           min=$(( ( $(date -u +%s) - $(date -u -d "$creada" +%s) ) / 60 ))
           echo "Esperó $min minutos"
-          gh workflow run bot.yml --ref main
+          # Una pasada del bot, si la otra cadena no la acaba de lanzar
+          ultima=$(gh run list --workflow bot.yml --limit 1 --json createdAt --jq '.[0].createdAt // "2000-01-01T00:00:00Z"')
+          hace=$(( ( $(date -u +%s) - $(date -u -d "$ultima" +%s) ) / 60 ))
+          echo "Última pasada: hace $hace minutos"
+          if [ "$hace" -ge 8 ]; then gh workflow run bot.yml --ref main; fi
           if [ "$min" -lt 15 ]; then
             echo "El entorno 'espera' no tiene el Wait timer de 25 minutos: la cadena se para para no ir en bucle."
             exit 0
           fi
-          gh workflow run cadena.yml --ref main
+          gh workflow run cadena.yml --ref main -f cual="$YO"
+          # ¿Sigue viva la otra?
+          if [ "$YO" = a ]; then otra=b; else otra=a; fi
+          vivas=$(gh run list --workflow cadena.yml --limit 30 --json displayTitle,status --jq "[.[] | select(.displayTitle == \"Despertador $otra\" and .status != \"completed\")] | length")
+          echo "Cadena $otra: $vivas vivas"
+          if [ "$vivas" = 0 ]; then gh workflow run cadena.yml --ref main -f cual="$otra"; fi
