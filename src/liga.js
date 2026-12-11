@@ -84,7 +84,7 @@ export function jugarLiga({ bySym, start, ctxAt, nuevoCerebro, costs }) {
     trader.sampleEquity();
     vistas.push({ bot: b, trader, lista, radar, cerebro });
     const k = Math.ceil(curve.length / 240); // como mucho ~240 puntos por bot
-    out.push({ id: b.id, nombre: b.nombre, que: b.que, quieto: !!b.quieto, equity: curve.at(-1)[1], dd: +dd.toFixed(4), ops: trades.length, aciertos: trades.filter((x) => x.pnl > 0).length, abiertas, curve: curve.filter((_, i) => i % k === 0 || i === curve.length - 1) });
+    out.push({ id: b.id, nombre: b.nombre, que: b.que, quieto: !!b.quieto, equity: curve.at(-1)[1], dd: +dd.toFixed(4), pk, cash: trader.cash, pos: [...trader.positions.values()].map((p) => ({ sym: p.sym, side: p.side, qty: p.qty, entry: p.entry })), ops: trades.length, aciertos: trades.filter((x) => x.pnl > 0).length, abiertas, curve: curve.filter((_, i) => i % k === 0 || i === curve.length - 1) });
   }
   return { liga: { start, updated: Date.now(), bots: out }, vistas };
 }

@@ -1195,20 +1195,42 @@ if (!window.NUBE) ag.want = null; // en local manda el simulador
 
 // ---------- Liga de bots ----------
 const lg = { data: null, sel: 'actual', key: '' };
+// Lo que vale ahora la cuenta de un bot con los precios en vivo (null si falta el precio de alguna de sus monedas)
+function ligaLive(b) {
+  if (!b.pos) return null;
+  let e = b.cash;
+  for (const p of b.pos) { const x = window.livePrice?.(p.sym); if (x == null) return null; e += p.side === 'short' ? p.qty * (2 * p.entry - x) : p.qty * x; }
+  return e;
+}
 function renderLiga() {
   const d = lg.data, ok = !!d?.bots?.length;
   $('liga').hidden = $('ligaH').hidden = !ok; if (!ok) return;
-  const bots = [...d.bots].sort((a, b) => b.equity - a.equity);
+  const now = Date.now();
+  const bots = d.bots.map((b) => {
+    const e = now > b.curve.at(-1)[0] ? ligaLive(b) : null;
+    return e == null ? b : { ...b, equity: e, dd: Math.max(b.dd, 1 - e / Math.max(b.pk, e)), curve: [...b.curve, [now, e]] };
+  }).sort((a, b) => b.equity - a.equity);
   const days = (d.updated - d.start) / DAY, ops = d.bots.find((b) => b.id === 'actual')?.ops || 0;
   setText($('ligaSub'), `Desde el ${dateShort(d.start)}, todos con 1.000 € ficticios`);
   if (!bots.some((b) => b.id === lg.sel)) lg.sel = bots[0].id;
   const posOf = (b) => 1 + bots.filter((x) => Math.round(x.equity * 100) > Math.round(b.equity * 100)).length;
-  setHTML($('ligaL'), bots.map((b) => { const g = b.equity / 1000 - 1; return `<button data-bot="${b.id}" class="${b.id === lg.sel ? 'on' : ''}" aria-pressed="${b.id === lg.sel}"><span class="pos num">${posOf(b)}</span><span style="min-width:0"><span class="nm">${esc(b.nombre)}</span><br><span class="q">${esc(b.que)}</span></span><span class="e num">${eur(b.equity)}<small class="${tone(b.equity - 1000)}">${pct(g)}</small></span></button>`; }).join(''));
+  syncList($('ligaL'), bots, (b) => b.id, (b) => {
+    const el = document.createElement('button');
+    el.dataset.bot = b.id;
+    el.innerHTML = `<span class="pos num"></span><span style="min-width:0"><span class="nm">${esc(b.nombre)}</span><br><span class="q">${esc(b.que)}</span></span><span class="e num"><span class="eq"></span><small></small></span>`;
+    return el;
+  }, (el, b) => {
+    const on = b.id === lg.sel, sm = el.querySelector('small'), g = Math.round(b.equity * 100) / 100 - 1000;
+    el.classList.toggle('on', on); el.setAttribute('aria-pressed', on);
+    setText(el.querySelector('.pos'), String(posOf(b)));
+    setText(el.querySelector('.eq'), eur(b.equity));
+    setText(sm, Math.abs(g) < 0.005 ? 'igual' : Math.abs(g) < 0.5 ? eur(g, true) : eur(g, true) + ' · ' + pct(g / 1000)); sm.className = tone(g);
+  });
   const s = bots.find((b) => b.id === lg.sel);
   setHTML($('ligaSel'), `<b>${esc(s.nombre)}</b> · ${s.quieto ? 'no hace operaciones' : s.ops ? `${plural(s.ops, 'operación cerrada', 'operaciones cerradas')}, acierta ${Math.round(s.aciertos / s.ops * 100)} %` : 'aún sin operaciones cerradas'} · peor bajada ${pct(-s.dd)}`);
   setText($('ligaN'), 'Toca un bot y toda la página pasa a enseñar cómo va: su dinero, sus operaciones y qué le falta a cada moneda. ' + ((days < 60 || ops < 50) ? `Aún es pronto: con pocas operaciones, el orden es casi suerte. Empieza a decir algo a partir de unas 50 por bot (tu bot lleva ${ops}).` : 'Ya hay bastantes operaciones para empezar a comparar, pero las diferencias pequeñas pueden seguir siendo suerte.'));
   const box = $('ligaC'), W = Math.max(240, box.clientWidth), H = Math.max(220, box.clientHeight);
-  const key = [W, H, d.updated, lg.sel, root.dataset.theme].join('|'); if (key === lg.key) return; lg.key = key;
+  const key = [W, H, d.updated, lg.sel, root.dataset.theme, ...bots.map((b) => b.equity.toFixed(2))].join('|'); if (key === lg.key) return; lg.key = key;
   const t0 = d.start, t1 = Math.max(...bots.map((b) => b.curve.at(-1)[0]));
   if (t1 <= t0) { box.innerHTML = '<div class="empty-box" style="padding-top:80px"><b>La liga acaba de empezar</b>En una hora habrá gráfica.</div>'; return; }
   let lo = Infinity, hi = -Infinity; for (const b of bots) for (const [, v] of b.curve) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -1224,20 +1246,22 @@ function renderLiga() {
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}<line id="lgX" y1="${T}" y2="${H - B}" stroke="var(--text-3)" style="display:none"/><rect id="lgHit" x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg>`;
   const svg = box.firstChild, hit = svg.querySelector('#lgHit'), lx = svg.querySelector('#lgX');
   const move = (ev) => {
+    lg.hover = { clientX: ev.clientX, clientY: ev.clientY };
     const r = svg.getBoundingClientRect(), t = t0 + ((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0);
     const at = (b) => b.curve.reduce((a, p) => Math.abs(p[0] - t) < Math.abs(a[0] - t) ? p : a), p = at(s);
     lx.style.display = ''; lx.setAttribute('x1', x(p[0])); lx.setAttribute('x2', x(p[0]));
     showTip(`<div class="tl">${dateTime(p[0])}</div>` + bots.map((b) => [b, at(b)[1]]).sort((a, b) => b[1] - a[1]).map(([b, v]) => `<div style="display:flex;gap:14px;justify-content:space-between${b.id === lg.sel ? ';font-weight:700;color:var(--accent)' : ''}"><span>${esc(b.nombre)}</span><span class="num">${eur(v)}</span></div>`).join(''), ev.clientX, ev.clientY);
   };
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
-  hit.addEventListener('pointerleave', () => { lx.style.display = 'none'; hideTip(); });
+  hit.addEventListener('pointerleave', () => { lg.hover = null; lx.style.display = 'none'; hideTip(); });
+  if (lg.hover) move(lg.hover); // al llegar un precio nuevo, la cruz se queda donde estaba el ratón
 }
-$('ligaL').addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) { lg.sel = b.dataset.bot; renderLiga(); loadLevel?.(); $('ligaL').querySelector(`[data-bot="${lg.sel}"]`)?.focus(); } });
+$('ligaL').addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) { lg.sel = b.dataset.bot; renderLiga(); loadLevel?.(); } });
 $('viendoX').addEventListener('click', () => { lg.sel = 'actual'; renderLiga(); loadLevel?.(); });
 $('viendoM').addEventListener('click', () => { const y = $('radarH').getBoundingClientRect().top + scrollY - 90; scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
 new ResizeObserver(() => { lg.key = ''; renderLiga(); }).observe($('ligaC'));
-const pollLiga = () => fetch('liga.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { lg.data = d; renderLiga(); } }).catch(() => {});
-if (window.NUBE) { pollLiga(); setInterval(pollLiga, 300_000); }
+const pollLiga = () => fetch('liga.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { lg.data = d; window.liveSub?.(d.bots.flatMap((b) => (b.pos || []).map((p) => p.sym))); renderLiga(); } }).catch(() => {});
+if (window.NUBE) { pollLiga(); setInterval(pollLiga, 60_000); }
 
 // ---------- Render principal ----------
 function render(s) {
@@ -1480,6 +1504,7 @@ if (window.NUBE) {
   const subs = new Set(); // monedas con el precio en vivo
   const live = {}; // símbolo -> { price, chg24 }
   window.livePrices = () => wsOk;
+  window.livePrice = (sym) => (wsOk ? live[sym]?.price ?? base?.prices?.[sym]?.price : null); // si aún no ha llegado el precio en vivo, el de la última pasada
   const overlay = (b) => {
     if (!Object.keys(live).length) return b;
     const s = { ...b, prices: { ...b.prices }, series: { ...b.series }, now: Math.max(b.now, Date.now()) };
@@ -1500,7 +1525,7 @@ if (window.NUBE) {
     }
     return s;
   };
-  const redraw = () => { if (base) onData(overlay(base)); };
+  const redraw = () => { if (base) onData(overlay(base)); if (lg.data) renderLiga(); };
   const connectLive = (symbols) => {
     const streams = symbols.map((x) => x.toLowerCase() + '@miniTicker').join('/');
     const ws = new WebSocket('wss://data-stream.binance.vision/stream?streams=' + streams);
@@ -1513,6 +1538,11 @@ if (window.NUBE) {
     };
     ws.onclose = () => { wsOk = false; setTimeout(() => connectLive(symbols), 5000); };
     ws.onerror = () => ws.close();
+  };
+  // Pide los precios en vivo de las monedas que aún no se siguen
+  window.liveSub = (list) => {
+    const nuevas = [...new Set(list)].filter((x) => !subs.has(x));
+    if (nuevas.length) { for (const x of nuevas) subs.add(x); connectLive(nuevas); }
   };
   // El nivel 5 está en estado.json y los demás en nivel-N.json. Si falta el archivo, se vuelve al normal.
   const getState = async () => {
@@ -1533,8 +1563,7 @@ if (window.NUBE) {
     if (!b) return;
     base = b;
     onData(overlay(b));
-    const nuevas = (b.symbols || []).filter((x) => !subs.has(x)); // al ver otro bot puede haber monedas nuevas
-    if (nuevas.length) { for (const x of nuevas) subs.add(x); connectLive(nuevas); }
+    window.liveSub(b.symbols || []); // al ver otro bot puede haber monedas nuevas
   }).catch(() => {});
   loadLevel = poll;
   poll();
