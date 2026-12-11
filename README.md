@@ -67,6 +67,7 @@ node src/rotacion.js            # ¿rotar cada mes hacia las criptos o los grupo
 node src/sesgo.js               # ¿cuánto es suerte? 12 criptos elegidas solo con datos de 2022 y 100 carteras al azar
 node src/rotacion_2meses.js     # revisar la lista cada 2 meses: quitar las que pierden y meter las que ganan
 node src/primera_vela.js        # ruptura de la primera vela (ORB) en Nueva York, Londres y Asia: cripto, oro, bolsa
+node src/regla_btc.js           # ¿y si se quita la regla "10 % peor que Bitcoin" de los cortos? (incluye 2022)
 ```
 
 ## Qué hay en cada archivo
