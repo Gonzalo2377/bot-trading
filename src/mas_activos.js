@@ -29,7 +29,7 @@ const pc = (x) => (x >= 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %';
 
 // ---------- 1. Activos no cripto, velas diarias ----------
 const daily = {};
-for (const ids of Object.values(GRUPOS)) for (const id of Object.keys(ids)) daily[id] = idx(id, await loadCandles(id, '1d'));
+for (const ids of Object.values(GRUPOS)) for (const id of Object.keys(ids)) daily[id] = idx(id, (await loadCandles(id, '1d')).map((x) => ({ ...x, t: Math.floor(x.t / DAY) * DAY }))); // algunos fondos vienen a las 13:30/14:30 UTC: todos a las 0:00
 
 function runDaily(ids, lados, from, to) {
   const st = make('ruptura', { n: 20, rr: 3, stopAtr: 2, lados });
