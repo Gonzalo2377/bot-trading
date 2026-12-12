@@ -24,6 +24,10 @@ export const BOTS = [
   { id: 'afinado', nombre: 'Afinado', que: 'Los ajustes que casi aprobaron: máximo de 18 días y mínimo de 5', compra: { n: 108, rr: 3 }, corto: { gap: 10, rr: 2, low: 30 } },
   { id: 'agresivo', nombre: 'Agresivo', que: 'Agresividad 7, como el del vídeo', riesgo: 0.007 },
   { id: 'mercado', nombre: 'Según el mercado', que: 'Arriesga más cuando la mayoría de monedas acompaña, y menos cuando no', segunMercado: true },
+  // Añadidos el 12 dic: mismas entradas que «Tu bot», otra forma de salir (en el pasado ninguna mejoró lo de ahora: ver src/salidas.js)
+  { id: 'asegura', nombre: 'Asegura', que: 'Sube el stop a la entrada cuando ya gana lo mismo que arriesga', salida: { beAt: 1 } },
+  { id: 'sigue', nombre: 'Deja correr', que: 'Sin objetivo: el stop va siguiendo al precio', salida: { type: 'trail', k: 3 } },
+  { id: 'prisa', nombre: 'Con prisa', que: 'Cierra cada operación a los 3 días como mucho', salida: { dias: 3 } },
   { id: 'bitcoin', nombre: 'Comprar Bitcoin', que: 'Compra Bitcoin el primer día y no toca nada', quieto: ['BTCUSDT'] },
   { id: 'doce', nombre: 'Comprar las 12', que: 'Reparte el dinero entre las 12 monedas y no toca nada', quieto: ACTUAL },
 ];
@@ -66,6 +70,12 @@ export function jugarLiga({ bySym, start, ctxAt, nuevoCerebro, costs }) {
         const suben = (t) => { let a = 0, n = 0; for (const x of e) { const i = x.m.get(t); if (i >= 200) { n++; if (x.c[i].c > x.e[i]) a++; } } return n ? a / n : 0.5; };
         const wrap = (st, compra) => ({ ...st, entry: (i, d, c) => { const s = st.entry(i, d, c); return s ? { ...s, riskMult: (suben(c[i].t) > 0.5) === compra ? 1.5 : 0.5 } : null; } });
         long = wrap(long, true); short = wrap(short, false);
+      }
+      if (b.salida) {
+        // Otra salida: límite de días (en velas de 1 h) y/o stop a la entrada o stop que sigue al precio (con el ATR de 4 h)
+        const { dias, ...exit } = b.salida;
+        const wrap = (st) => ({ ...st, entry: (i, d, c) => { const s = st.entry(i, d, c); return s && { ...s, ...(dias && { maxBars: dias * 24 }), ...(Object.keys(exit).length && { exit: { ...exit, atr: s.stopDist / 2 } }) }; } });
+        long = wrap(long); if (short) short = wrap(short);
       }
       trader = new PaperTrader({ capital: 1000, ...costs, riskPct: b.riesgo, dailyLossLimitPct: config.dailyLossLimitPct, killSwitchPct: config.simulator.killSwitchPct, strategy: long, maxOpen: b.maxCompras, maxOpenShort: b.maxCortos });
       const m4 = () => lista.map((s) => ({ sym: s, candles: en4h(s), byTime: new Map(en4h(s).map((x, i) => [x.t, i])) }));
