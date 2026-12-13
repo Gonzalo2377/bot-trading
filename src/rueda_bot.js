@@ -48,12 +48,12 @@ const VETAN = Object.keys(AGENTES).filter((k) => AGENTES[k][2]);
 
 const nuevo = () => ({
   inicio: Date.now(), cash: REGLAS.capital, abierta: null, cerradas: [], curva: [[Date.now(), REGLAS.capital]], mensajes: [],
-  vistos: {}, rechazos: {}, reintentos: {}, evaluadas: [], espera: {}, negra: {}, watch: {}, pausado: false, rueda: null, costes: 0,
+  vistos: {}, rechazos: {}, reintentos: {}, evaluadas: [], cuenta: { revisadas: 0, vetadas: 0, compradas: 0 }, espera: {}, negra: {}, watch: {}, pausado: false, rueda: null, costes: 0,
   agentes: Object.fromEntries(Object.keys(AGENTES).map((k) => [k, { t: 0, txt: 'Esperando…' }])),
 });
 let E;
 try { E = JSON.parse(await fs.readFile(FILE, 'utf8')); } catch { E = nuevo(); }
-E.nmsg ||= 0; E.prox = { scan: 0, risk: 0 }; E.fase = ''; E.reintentos ||= {};
+E.nmsg ||= 0; E.prox = { scan: 0, risk: 0 }; E.fase = ''; E.reintentos ||= {}; E.cuenta ||= { revisadas: E.evaluadas.length, vetadas: E.evaluadas.filter((x) => x.decision !== 'compra').length, compradas: E.cerradas.length + (E.abierta ? 1 : 0) };
 const limpia = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 // Al arrancar sin nada que vigilar, aprovecha las monedas que ya vigila el bot del vídeo (si lo tienes): así no espera 45 min
 if (!Object.keys(E.watch || {}).length) try {
@@ -206,7 +206,8 @@ async function evaluar(c, inv) {
   R.consenso = +(notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(2);
   R.vetos = vetos; R.decision = vetos.length ? 'veto' : R.consenso >= REGLAS.consenso ? 'compra' : 'poco';
   for (const k of vetos) E.rechazos[k] = (E.rechazos[k] || 0) + 1;
-  E.evaluadas.unshift({ t: Date.now(), id: c.id, nombre: c.nombre, consenso: R.consenso, vetos, decision: R.decision, vol: c.vol });
+  E.cuenta.revisadas++; if (R.decision !== 'compra') E.cuenta.vetadas++;
+  E.evaluadas.unshift({ t: Date.now(), id: c.id, nombre: c.nombre, consenso: R.consenso, vetos, decision: R.decision, vol: c.vol, votos: R.votos }); // con cada voto, para que la web repita la revisión agente a agente
   if (E.evaluadas.length > 60) E.evaluadas.length = 60;
   for (const k of vetos) decir(k, `${c.nombre}: ${R.votos[k].txt} Veto.`, 'mal');
   return R;
@@ -237,6 +238,7 @@ async function cadena() {
   const cand = pools.filter((p) => p.vol >= REGLAS.volMin && (p.liq >= REGLAS.liqMin || (p.liq == null && p.dex === 'pumpfun')) && !E.negra[p.id] && !(E.espera[p.id] > ahora) && p.id !== E.abierta?.id)
     .sort((a, b) => b.vol - a.vol).filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i);
   decir('scout', `${j ? `${nuevas} monedas nuevas desde la última vuelta.` : 'GeckoTerminal está saturado: sigo con las que ya tenía.'} Vigilo ${pools.length} creadas en los últimos ${REGLAS.vigila} min; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
+  E.ronda = { t: Date.now(), n: cand.length, vigiladas: pools.length };
   if (E.abierta) return decir('executor', `Ya tengo ${E.abierta.nombre}: una moneda cada vez. Solo la vigilo.`);
   if (!cand.length) return;
   for (const c of cand.slice(0, REGLAS.porVuelta)) {
@@ -253,7 +255,7 @@ async function cadena() {
 
 async function comprar(c, R, inv) {
   const [cIni, bIni] = await Promise.all([R.creator ? saldo(R.creator, c.id) : null, R.ballena ? saldo(R.ballena, c.id) : null]);
-  E.cash -= inv; E.costes += REGLAS.gas;
+  E.cash -= inv; E.costes += REGLAS.gas; E.cuenta.compradas++;
   E.abierta = {
     id: c.id, pool: c.pool, nombre: c.nombre, invertido: inv, qty: R.ida, valor: R.back, pico: R.back, t: Date.now(), hist: [[Date.now(), R.back]],
     consenso: R.consenso, votos: R.votos, creator: R.creator, creatorIni: cIni, ballena: R.ballena, ballenaIni: bIni, sinRuta: 0,
