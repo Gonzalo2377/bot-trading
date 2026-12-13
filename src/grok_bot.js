@@ -17,7 +17,7 @@ import { ROOT } from './candles.js';
 const API = 'https://api.geckoterminal.com/api/v2/networks/solana';
 const DIR = path.join(ROOT, 'data', 'grok'), FILE = path.join(DIR, 'estado.json');
 const PORT = Number(process.env.PORT) || 8790;
-const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01 };
+const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01, vendenMin: 0.1 };
 const AGENTES = {
   scout: 'Mira las monedas nuevas de Solana',
   filter: `Deja pasar las que mueven ≥ ${(REGLAS.volMin / 1000).toFixed(0)}.000 $ en 1 h`,
@@ -119,7 +119,7 @@ async function cadena() {
     const r = await pedir(`${API}/pools/multi/${ids.slice(k, k + 30).join(',')}`);
     for (const x of r?.data || []) {
       const a = x.attributes, w = E.watch[a.address]; if (!w) continue;
-      pools.push({ id: w.token, pool: a.address, dex: w.dex, nombre: w.nombre, precio: +a.base_token_price_usd, vol: +a.volume_usd.h1, liq: +a.reserve_in_usd, cambio: +a.price_change_percentage.h1, creada: w.creada });
+      pools.push({ id: w.token, pool: a.address, dex: w.dex, nombre: w.nombre, precio: +a.base_token_price_usd, vol: +a.volume_usd.h1, liq: +a.reserve_in_usd, cambio: +a.price_change_percentage.h1, creada: w.creada, compran: +a.transactions?.h1?.buyers || 0, venden: +a.transactions?.h1?.sellers || 0 });
     }
   }
   if (!pools.length) return decir('scout', 'GeckoTerminal no responde; lo intento en un minuto.', 'mal');
@@ -132,12 +132,20 @@ async function cadena() {
   decir('filter', `${ok.length} pasan: más de 40.000 $ en la última hora.${sinLiq ? ` Descarto ${sinLiq} con mucho volumen pero casi sin dinero dentro (no se podría vender).` : ''}`);
   const cand = ok.filter((p) => !E.abiertas[p.id]).sort((a, b) => b.vol - a.vol);
   if (!cand.length) return decir('analyst', ok.length ? 'Las que pasan ya las tenemos compradas.' : 'No me ha llegado ninguna: espero a la siguiente vuelta.');
-  const elegida = cand[0];
-  decir('analyst', `La que más mueve es ${elegida.nombre}: ${Math.round(elegida.vol).toLocaleString('es-ES')} $ en 1 h (${elegida.cambio >= 0 ? '+' : ''}${elegida.cambio.toFixed(0)} % en 1 h). Se la paso al Executor.`);
-  // Antes de comprar, mira el dinero que hay de verdad en la moneda sumando todos sus mercados: los datos de un mercado
-  // pueden estar viejos (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
-  const tk = await pedir(`${API}/tokens/multi/${elegida.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
-  if (!(real >= REGLAS.liqMin)) return decir('risk', `Veto la compra de ${elegida.nombre}: dice tener ${usd(elegida.liq)} dentro, pero de verdad le quedan ${Number.isFinite(real) ? usd(real) : 'no se sabe'}.`, 'mal');
+  // El Analyst pasa la que más mueve; si Risk la veta, pasa la siguiente (hasta 3 por vuelta)
+  let elegida = null;
+  for (const c of cand.slice(0, 3)) {
+    decir('analyst', `La que más mueve${elegida === false ? ' de las que quedan' : ''} es ${c.nombre}: ${Math.round(c.vol).toLocaleString('es-ES')} $ en 1 h (${c.cambio >= 0 ? '+' : ''}${c.cambio.toFixed(0)} % en 1 h). Se la paso al Executor.`);
+    elegida = false;
+    // Trampa: muchos compran y casi nadie consigue vender (suele ser una moneda que solo deja comprar)
+    if (c.compran >= 50 && c.venden < c.compran * REGLAS.vendenMin) { decir('risk', `Veto la compra de ${c.nombre}: en la última hora han comprado ${c.compran} personas y solo han vendido ${c.venden}. Casi nadie consigue vender: suele ser una trampa.`, 'mal'); continue; }
+    // El dinero que hay de verdad en la moneda sumando todos sus mercados: los datos de un mercado pueden estar viejos
+    // (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
+    const tk = await pedir(`${API}/tokens/multi/${c.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
+    if (!(real >= REGLAS.liqMin)) { decir('risk', `Veto la compra de ${c.nombre}: dice tener ${usd(c.liq)} dentro, pero de verdad le quedan ${Number.isFinite(real) ? usd(real) : 'no se sabe'}.`, 'mal'); continue; }
+    elegida = c; break;
+  }
+  if (!elegida) return;
   const eq = valor(), inv = eq * REGLAS.parte;
   if (E.cash < inv) return decir('executor', `Sin dinero libre: hace falta ${usd(inv)} y quedan ${usd(E.cash)}. Espero a que se cierre alguna.`);
   const s = desliz(inv, elegida.liq), fee = inv * REGLAS.comision + REGLAS.gas, sl = inv * s, dentro = inv - fee - sl;
