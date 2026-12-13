@@ -32,6 +32,8 @@ const nuevo = () => ({
 });
 let E;
 try { E = JSON.parse(await fs.readFile(FILE, 'utf8')); } catch { E = nuevo(); }
+E.nmsg ||= 0; for (const m of [...E.mensajes].reverse()) m.n ||= ++E.nmsg; // cada mensaje con su número, para que la web solo pida los nuevos
+E.prox = { scan: 0, risk: 0 }; E.fase = '';
 const guardar = () => fs.mkdir(DIR, { recursive: true }).then(() => fs.writeFile(FILE, JSON.stringify(E)));
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,7 +51,7 @@ async function pedir(url) {
 const usd = (x) => (x >= 0 ? '' : '−') + Math.abs(x).toFixed(2) + ' $';
 function decir(agente, texto, tipo = '') {
   E.agentes[agente] = { t: Date.now(), txt: texto };
-  E.mensajes.unshift({ t: Date.now(), agente, texto, tipo });
+  E.mensajes.unshift({ n: ++E.nmsg, t: Date.now(), agente, texto, tipo });
   if (E.mensajes.length > 1500) E.mensajes.length = 1500;
 }
 const valor = () => E.cash + Object.values(E.abiertas).reduce((a, p) => a + p.qty * p.ultimo, 0);
@@ -60,7 +62,7 @@ function vender(p, precio, motivo) {
   const s = desliz(p.qty * precio, p.liq), bruto = p.qty * precio, fee = bruto * REGLAS.comision + REGLAS.gas, sl = bruto * s;
   const neto = bruto - fee - sl;
   E.cash += neto; E.comisiones += fee; E.deslizamiento += sl;
-  const op = { id: p.id, nombre: p.nombre, entrada: p.entrada, salida: precio, invertido: p.invertido, recibido: neto, resultado: neto - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo };
+  const op = { hist: (p.hist || []).filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1).concat([[Date.now(), precio]]), id: p.id, nombre: p.nombre, entrada: p.entrada, salida: precio, invertido: p.invertido, recibido: neto, resultado: neto - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo };
   E.cerradas.unshift(op); if (E.cerradas.length > 3000) E.cerradas.length = 3000;
   delete E.abiertas[p.id];
   decir('risk', `${p.nombre}: ${motivo}. Vendo a ${precio.toPrecision(4)} $ (${op.resultado >= 0 ? '+' : ''}${((op.resultado / p.invertido) * 100).toFixed(1)} %).`, op.resultado >= 0 ? 'bien' : 'mal');
@@ -92,7 +94,7 @@ async function cadena() {
   if (E.cash < inv) return decir('executor', `Sin dinero libre: hace falta ${usd(inv)} y quedan ${usd(E.cash)}. Espero a que se cierre alguna.`);
   const s = desliz(inv, elegida.liq), fee = inv * REGLAS.comision + REGLAS.gas, sl = inv * s, dentro = inv - fee - sl;
   E.cash -= inv; E.comisiones += fee; E.deslizamiento += sl;
-  E.abiertas[elegida.id] = { id: elegida.id, nombre: elegida.nombre, entrada: elegida.precio, qty: dentro / elegida.precio, invertido: inv, pico: elegida.precio, ultimo: elegida.precio, liq: elegida.liq, t: Date.now() };
+  E.abiertas[elegida.id] = { id: elegida.id, nombre: elegida.nombre, entrada: elegida.precio, qty: dentro / elegida.precio, invertido: inv, pico: elegida.precio, ultimo: elegida.precio, liq: elegida.liq, t: Date.now(), hist: [[Date.now(), elegida.precio]] };
   decir('executor', `Compro ${usd(inv)} de ${elegida.nombre} a ${elegida.precio.toPrecision(4)} $ (comisión ${usd(fee)}, deslizamiento ${usd(sl)}).`, 'compra');
   decir('logger', `Apunto la compra de ${elegida.nombre}. Abiertas: ${Object.keys(E.abiertas).length}.`);
 }
@@ -107,6 +109,7 @@ async function vigilar() {
       const p = E.abiertas[x.attributes.address]; if (!p) continue;
       const precio = +x.attributes.base_token_price_usd; if (!(precio > 0)) continue;
       p.ultimo = precio; p.liq = +x.attributes.reserve_in_usd || p.liq;
+      (p.hist ||= [[p.t, p.entrada]]).push([Date.now(), precio]); if (p.hist.length > 270) p.hist.splice(1, 1); // 90 min de precios para su minigráfico
       const activa = p.pico >= p.entrada * (1 + REGLAS.activa);
       if (!activa && precio <= p.entrada * (1 - REGLAS.stop)) vender(p, precio, 'cae un 8 %');
       else if (activa && precio <= p.pico * (1 - REGLAS.cola)) vender(p, precio, `cae un 10 % desde lo más alto (+${((p.pico / p.entrada - 1) * 100).toFixed(0)} %)`);
@@ -119,20 +122,26 @@ async function vigilar() {
   await guardar();
 }
 
-(async function bucle() { while (true) { try { await cadena(); } catch (e) { decir('logger', 'Error en la cadena: ' + e.message, 'mal'); } await espera(60000); } })();
-(async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('logger', 'Error vigilando: ' + e.message, 'mal'); } await espera(20000); } })();
+(async function bucle() { while (true) { E.fase = 'cadena'; try { await cadena(); } catch (e) { decir('logger', 'Error en la cadena: ' + e.message, 'mal'); } E.fase = ''; E.prox.scan = Date.now() + 60000; await espera(60000); } })();
+(async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('logger', 'Error vigilando: ' + e.message, 'mal'); } E.prox.risk = Date.now() + 20000; await espera(20000); } })();
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  // La web pide solo lo nuevo: puntos del saldo después de 'desde', mensajes después del número 'n' y operaciones cerradas después de 'desde'
   if (u.pathname === '/estado') {
-    const eq = valor(), c = E.cerradas;
+    const desde = +u.searchParams.get('desde') || 0, n = +u.searchParams.get('n') || 0, eq = valor(), c = E.cerradas;
+    const { curva, mensajes, cerradas, vistos, pasan, abiertas, ...resto } = E;
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
-      ...E, vistos: Object.keys(E.vistos).length, pasan: Object.keys(E.pasan).length, valor: eq, ahora: Date.now(), descripcion: AGENTES,
-      aciertos: c.filter((x) => x.resultado > 0).length, fallos: c.filter((x) => x.resultado <= 0).length, abiertas: Object.values(E.abiertas),
+      ...resto, vistos: Object.keys(vistos).length, pasan: Object.keys(pasan).length, valor: eq, ahora: Date.now(), descripcion: AGENTES, reinicio: desde && desde < E.inicio,
+      curva: desde && desde >= E.inicio ? curva.filter(([t]) => t > desde) : curva,
+      mensajes: mensajes.filter((m) => m.n > n || (desde && desde < E.inicio)).slice(0, 400),
+      cerradas: desde && desde >= E.inicio ? cerradas.filter((x) => x.cerrada > desde) : cerradas,
+      aciertos: c.filter((x) => x.resultado > 0).length, fallos: c.filter((x) => x.resultado <= 0).length, cerrado: c.reduce((a, x) => a + x.resultado, 0),
+      abiertas: Object.values(abiertas),
     }));
   }
   if (req.method === 'POST' && u.pathname === '/pausa') { E.pausado = !E.pausado; decir('logger', E.pausado ? 'Bot en pausa: no compra nada nuevo (Risk sigue vigilando).' : 'Bot en marcha otra vez.'); await guardar(); return res.writeHead(204).end(); }
-  if (req.method === 'POST' && u.pathname === '/reiniciar') { E = nuevo(); decir('logger', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
+  if (req.method === 'POST' && u.pathname === '/reiniciar') { E = { ...nuevo(), nmsg: E.nmsg, prox: E.prox, fase: '' }; decir('logger', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
   if (u.pathname === '/' || u.pathname === '/index.html') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await fs.readFile(path.join(ROOT, 'src', 'grok.html')));
   res.writeHead(404).end();
 }).listen(PORT, '127.0.0.1', () => console.log(`Bot del vídeo (dinero ficticio): http://localhost:${PORT}`));
