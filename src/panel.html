@@ -121,36 +121,43 @@
   .help:hover, .help:focus-visible { color: var(--text); border-color: var(--text-2); }
 
   /* ---------- Cadena de pasos ---------- */
-  /* Los 7 pasos: la línea se ilumina hasta donde ha llegado el bot de verdad */
-  .flow { padding: 20px 14px 18px; }
-  .steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .step { position: relative; text-align: center; padding: 0 7px; cursor: default; }
-  .node { width: 46px; height: 46px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; background: var(--surface-2); border: 2px solid var(--line-2); color: var(--text-3); position: relative; z-index: 1; transition: border-color .4s, color .4s, background .4s; }
-  .step.ok .node { border-color: var(--good); color: var(--good-text); background: var(--good-soft); }
-  .step.wait .node { border-color: var(--warn); color: var(--warn-text); background: var(--warn-soft); }
-  .step.hot .node { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); animation: ring 1.8s ease-out infinite; }
-  .step.bad .node { border-color: var(--bad); color: var(--bad-text); background: var(--bad-soft); }
-  .step.here .node { animation: ring 1.8s ease-out infinite; }
-  .step.wait { --ring: var(--warn); } .step.bad { --ring: var(--bad); } .step.ok { --ring: var(--good); }
-  @keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring, var(--accent)) 45%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
-  .step:not(:last-child)::after { content: ''; position: absolute; top: 22px; left: calc(50% + 23px); width: calc(100% - 46px); height: 2px; background: var(--line-2); }
-  .step.lit::after { background: linear-gradient(90deg, var(--good) 40%, color-mix(in srgb, var(--good) 25%, var(--surface)) 50%, var(--good) 60%); background-size: 300% 100%; animation: paso 2.4s linear infinite; }
+  /* Los 7 pasos como tarjetas en cadena: se iluminan hasta donde ha llegado el bot de verdad */
+  :root { --s1:#4c8dff; --s2:#a78bfa; --s3:#f5a524; --s4:#f472b6; --s5:#fb7185; --s6:#2dd4bf; --s7:#94a3b8; }
+  :root[data-theme="light"] { --s1:#2563eb; --s2:#7c3aed; --s3:#d48806; --s4:#db2777; --s5:#e11d48; --s6:#0d9488; --s7:#64748b; }
+  .flow { padding: 18px 20px 20px; margin-top: 18px; }
+  .flow-h { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .flow-h h3 { margin: 0; font-size: 15px; letter-spacing: -.1px; } .flow-h .sub { color: var(--text-2); font-size: 13px; }
+  .cyc { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; }
+  .cyc .track { width: 120px; height: 4px; border-radius: 9px; background: var(--surface-3, var(--line-2)); overflow: hidden; } .cyc .track i { display: block; height: 100%; background: var(--accent); width: 0; transition: width 1s linear; }
+  .steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr) 22px) minmax(0, 1fr); align-items: stretch; }
+  .step { --c: var(--s1); position: relative; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 13px 13px 11px; min-width: 0; display: flex; flex-direction: column; cursor: default; transition: border-color .5s, box-shadow .5s, transform .5s cubic-bezier(.22,1,.36,1), opacity .4s; }
+  .st-h { display: flex; align-items: center; gap: 9px; }
+  .node { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; position: relative; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); transition: color .4s, background .4s; }
+  .node svg { width: 17px; height: 17px; }
+  .step .n { font-size: 10px; font-weight: 700; letter-spacing: .8px; color: var(--text-3); text-transform: uppercase; line-height: 1.2; }
+  .step .t { font-weight: 700; font-size: 13.5px; line-height: 1.25; }
+  .step .r { color: var(--text-3); font-size: 11.5px; line-height: 1.35; margin-top: 8px; min-height: 31px; }
+  .step .v { font-size: 13px; font-weight: 600; margin-top: 8px; line-height: 1.35; }
+  .step .d { font-size: 12px; color: var(--text-2); line-height: 1.4; margin-top: 2px; }
+  .step .f { margin-top: auto; padding-top: 9px; font-size: 11px; font-weight: 600; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+  .step .f::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
+  .step.lit { border-color: color-mix(in srgb, var(--good) 30%, var(--line)); } .step.lit .f { color: var(--good-text); }
+  .step.here { --ring: var(--accent); border-color: color-mix(in srgb, var(--ring) 60%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 14%, transparent), 0 12px 28px -14px var(--ring); transform: translateY(-2px); }
+  .step.here.ok { --ring: var(--good); } .step.here.wait { --ring: var(--warn); } .step.here.bad { --ring: var(--bad); } .step.here.hot { --ring: var(--accent); }
+  .step.here .f { color: var(--ring); }
+  .step.here .node::after { content: ''; position: absolute; inset: -3px; border-radius: 12px; border: 2px solid var(--c); opacity: 0; animation: pingc 1.6s cubic-bezier(.22,1,.36,1) infinite; }
+  @keyframes pingc { 0% { transform: scale(.85); opacity: .8; } 100% { transform: scale(1.35); opacity: 0; } }
+  .step.bad .v { color: var(--bad-text); }
+  .step.off { opacity: .62; } .step.off .node { color: var(--text-3); background: color-mix(in srgb, var(--text-3) 12%, transparent); } .step.off .v { color: var(--text-3); }
+  .link { position: relative; align-self: center; height: 2px; margin: 0 3px; background: var(--line-2); border-radius: 2px; }
+  .link::after { content: ''; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left: 6px solid var(--line-2); border-right: 0; }
+  .link.lit { background: linear-gradient(90deg, var(--good) 40%, color-mix(in srgb, var(--good) 25%, var(--surface)) 50%, var(--good) 60%); background-size: 300% 100%; animation: paso 2.4s linear infinite; }
+  .link.lit::after { border-left-color: var(--good); }
   @keyframes paso { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  .step .n { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; color: var(--text-3); margin-top: 9px; text-transform: uppercase; }
-  .step .t { font-weight: 700; font-size: 13.5px; }
-  .step .v { font-size: 13px; font-weight: 600; margin-top: 4px; line-height: 1.3; }
-  .step .d { font-size: 12px; color: var(--text-2); line-height: 1.35; margin-top: 2px; }
-  .step.off .t, .step.off .v { color: var(--text-3); font-weight: 600; } .step.off .d { color: var(--text-3); }
-  @media (max-width: 1000px) {
-    .steps { grid-template-columns: 1fr; }
-    .step { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; text-align: left; padding: 0 0 16px; }
-    .step:last-child { padding-bottom: 0; }
-    .step .node { grid-row: span 4; margin: 0; }
-    .step .n { margin-top: 0; } .step .v { margin-top: 1px; }
-    .step:not(:last-child)::after { top: 46px; bottom: 0; left: 22px; width: 2px; height: auto; }
-    .step.lit::after { background: linear-gradient(180deg, var(--good) 40%, color-mix(in srgb, var(--good) 25%, var(--surface)) 50%, var(--good) 60%); background-size: 100% 300%; animation-name: pasov; }
-    @keyframes pasov { from { background-position: 0 100%; } to { background-position: 0 0; } }
-  }
+  @keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring, var(--accent)) 45%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+  @media (max-width: 1180px) { .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .link { display: none; } }
+  @media (max-width: 760px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cyc { margin-left: 0; } }
+  @media (max-width: 420px) { .steps { grid-template-columns: 1fr; } .step .r { min-height: 0; } }
 
   /* ---------- Rejilla principal ---------- */
   .main { display:grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 18px; }
@@ -456,6 +463,12 @@
 
   <div class="viendo" id="viendo" hidden><div class="t"><span>Estás viendo </span><b id="viendoN"></b></div><button class="btn ver" id="viendoM">Ver sus monedas</button><button class="btn" id="viendoX">Volver a tu bot</button></div>
 
+  <section class="card flow noquieto">
+    <div class="flow-h"><h3>Así piensa el bot</h3><span class="sub">Paso a paso, hasta dónde ha llegado ahora</span>
+      <div class="cyc"><span id="cycTx"></span><div class="track"><i id="cycBar"></i></div></div></div>
+    <div class="steps" id="steps"></div>
+  </section>
+
   <section class="card aggr" id="aggr" hidden>
     <div>
       <div class="label">Agresividad <button class="help" data-help="Cuánto dinero arriesga el bot en cada operación. Cuanto más alta, más puede ganar y más puede caer. No cambia cuándo entra o sale.">?</button></div>
@@ -476,8 +489,6 @@
     <div class="liga-n" id="ligaN"></div>
   </section>
 
-  <div class="sec-h noquieto"><h3>Así piensa el bot</h3><span class="sub">Paso a paso, hasta dónde ha llegado ahora</span></div>
-  <section class="card flow noquieto"><div class="steps" id="steps"></div></section>
 
   <div class="main">
     <div>
@@ -875,6 +886,8 @@ const STEP_HELP = [
   'Abre la operación en la siguiente revisión, si la señal aguanta.',
   'Vigila cada operación abierta hasta que llega a su stop o a su objetivo.',
 ];
+const STEP_ROLE = ['Lee el precio de cada moneda en Binance', 'Mira qué monedas suben y cómo va Bitcoin', 'Busca monedas que cumplan todas las reglas', 'Opina sobre la señal según lo aprendido', 'Decide cuánto arriesgar y si queda hueco', 'Abre la operación en la siguiente revisión', 'Vigila cada operación hasta su stop u objetivo'];
+const STEP_FOOT = { ok: 'aquí está ahora', wait: 'aquí se para', hot: 'trabajando', bad: 'bloqueado' };
 // Los pasos muestran el recorrido real de ahora mismo: se iluminan hasta donde ha llegado y el resto queda apagado
 function renderSteps(s) {
   const views = s._views, live = isLive(), ps = s.positions, nc = nextCheck(), b = s.brain;
@@ -912,13 +925,20 @@ function renderSteps(s) {
     ['Posiciones', ICON.case, pnl >= 0 ? 'ok' : 'bad', ps.length ? `${plural(ps.length, 'abierta', 'abiertas')} · <span class="num ${tone(pnl)}">${eur(pnl, true)}</span>` : 'Ninguna abierta', ps.length ? [nL ? 'Compra: ' + names(ps.filter((p) => p.side !== 'short')) : '', nS ? 'Corto: ' + names(ps.filter((p) => p.side === 'short')) : ''].filter(Boolean).join(' · ') : 'Todo el dinero libre'],
   ];
   const box = $('steps');
-  if (!box.children.length) box.innerHTML = steps.map((x, i) => `<div class="step" data-help="${esc(STEP_HELP[i])}"><div class="node">${I(x[1], 20)}</div><div class="n">Paso ${i + 1}</div><div class="t">${x[0]}</div><div class="v"></div><div class="d"></div></div>`).join('');
+  if (!box.children.length) box.innerHTML = steps.map((x, i) => `${i ? '<div class="link"></div>' : ''}<div class="step" style="--c:var(--s${i + 1})" data-help="${esc(STEP_HELP[i])}"><div class="st-h"><div class="node">${I(x[1], 17)}</div><div><div class="n">Paso ${i + 1}</div><div class="t">${x[0]}</div></div></div><div class="r">${STEP_ROLE[i]}</div><div class="v"></div><div class="d"></div><div class="f"></div></div>`).join('');
+  const cards = box.querySelectorAll('.step'), links = box.querySelectorAll('.link');
   steps.forEach((x, i) => {
-    const el = box.children[i], on = i <= at || (i === 6 && ps.length) || (i === 4 && blocked);
+    const el = cards[i], on = i <= at || (i === 6 && ps.length) || (i === 4 && blocked);
     const cls = 'step ' + (on ? x[2] : 'off') + (i < at ? ' lit' : '') + (i === at ? ' here' : '');
     if (el.className !== cls) el.className = cls; // sin tocarlo si no cambia, para no cortar la animación
     setHTML(el.querySelector('.v'), x[3]); setText(el.querySelector('.d'), x[4]);
+    setText(el.querySelector('.f'), i < at ? 'hecho' : i === at ? STEP_FOOT[x[2]] || 'aquí está ahora' : on ? 'en marcha' : 'en espera');
+    if (i) links[i - 1].classList.toggle('lit', i <= at);
   });
+  // Cuánto falta para la próxima revisión (cada vela de 4 h)
+  const left = Math.max(0, nc - clockNow());
+  setText($('cycTx'), s.pending.length ? 'Entrando ahora…' : `Siguiente revisión a las ${hhmm(nc)}`);
+  $('cycBar').style.width = (s.pending.length ? 100 : (1 - left / H4) * 100) + '%';
 }
 const fngWord = (f) => (f < 25 ? 'miedo extremo' : f < 45 ? 'miedo' : f <= 55 ? 'neutral' : f <= 75 ? 'codicia' : 'codicia extrema');
 
