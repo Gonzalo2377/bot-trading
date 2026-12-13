@@ -84,6 +84,22 @@ for (const op of [...E.cerradas].reverse()) {
     if (m.agente === 'logger') m.texto = `Apunto la venta de ${op.nombre}: ${s}${usd(op.resultado)} tras comisiones y deslizamiento.`;
   }
 }
+// RugCheck (gratis) revisa si el creador puede llevarse el dinero o si unas pocas carteras tienen casi todas las monedas.
+// Devuelve los peligros en palabras sencillas; null si no ha podido revisarla. 'Poco dinero dentro' no cuenta: eso ya se mira aparte.
+const PELIGROS = {
+  'Large Amount of LP Unlocked': 'el creador puede sacar el dinero del mercado', 'Single holder ownership': 'una sola cartera tiene muchísimas monedas',
+  'Top 10 holders high ownership': 'diez carteras tienen casi todas', 'High ownership': 'unos pocos dueños tienen casi todas',
+  'Mint Authority still enabled': 'el creador puede fabricar más monedas', 'Freeze Authority still enabled': 'el creador puede congelar las monedas de los demás',
+};
+async function rugcheck(token) {
+  try {
+    const r = await fetch(`https://api.rugcheck.xyz/v1/tokens/${token}/report/summary`, { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return [...new Set((j.risks || []).filter((x) => x.level === 'danger' && x.name !== 'Low Liquidity').map((x) => PELIGROS[x.name] || x.name.toLowerCase()))];
+  } catch { return null; }
+}
+
 // Deslizamiento en un mercado tipo Uniswap: cuanto más grande es la compra frente al dinero del mercado, peor precio
 const desliz = (inv, liq) => REGLAS.deslizBase + inv / Math.max(liq / 2, 1);
 
@@ -143,6 +159,11 @@ async function cadena() {
     // (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
     const tk = await pedir(`${API}/tokens/multi/${c.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
     if (!(real >= REGLAS.liqMin)) { decir('risk', `Veto la compra de ${c.nombre}: dice tener ${usd(c.liq)} dentro, pero de verdad le quedan ${Number.isFinite(real) ? usd(real) : 'no se sabe'}.`, 'mal'); continue; }
+    // RugCheck: si no la puede revisar o ve algún peligro grave, no se compra
+    const rc = await rugcheck(c.id);
+    if (!rc) { decir('risk', `Veto la compra de ${c.nombre}: RugCheck no ha podido revisarla y sin revisar no compro.`, 'mal'); continue; }
+    if (rc.length) { decir('risk', `Veto la compra de ${c.nombre}: según RugCheck, ${rc.join('; ')}.`, 'mal'); continue; }
+    decir('risk', `RugCheck no ve peligros graves en ${c.nombre}: adelante.`, 'bien');
     elegida = c; break;
   }
   if (!elegida) return;
