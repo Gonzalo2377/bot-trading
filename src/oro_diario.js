@@ -5,7 +5,7 @@
 //  - Elegir: con sep 2020–2022 (estudio) y 2023–24 (prueba). 2025–hoy es el EXAMEN y no se usa para elegir.
 //    Pasa si gana en estudio y en prueba y opera al menos 150 veces al año.
 //  - Se compara con entrar AL AZAR con la misma salida (20 tiradas): si no le gana al azar, no hay nada.
-//  - Costes por lado: 0,14 % (PAXG en Binance como el bot), 0,05 % (Binance con órdenes limitadas y descuento) y 0,02 % (futuros de oro).
+//  - Costes por lado: 0 %, 0,02 % (futuros grandes), 0,035 % (Interactive Brokers, futuro de 1 onza), 0,14 % (PAXG en Binance) y 0,2 % (Interactive Brokers al contado con 1.000 €, por el mínimo de 2 $).
 //  - Examen extra: futuro del oro de Nueva York (otro mercado, otros datos), jul 2024–hoy.
 //   node src/oro_datos.js   (antes)
 //   node src/oro_diario.js
@@ -16,7 +16,7 @@ import { operaciones } from './oro_motor.js';
 const DAY = 864e5, H = 36e5;
 const D = (s) => Date.parse(s + 'T00:00:00Z');
 const PER = [['estudio sep 2020–22', D('2020-09-01'), D('2023-01-01')], ['prueba 2023–24', D('2023-01-01'), D('2025-01-01')], ['EXAMEN 2025–hoy', D('2025-01-01'), Date.now()]];
-const COSTES = [["0 % (sin comisiones: ¿hay algo de base?)", 0], ['0,14 % (PAXG en Binance, como el bot)', 0.0014], ['0,05 % (Binance con órdenes limitadas)', 0.0005], ['0,02 % (futuros de oro)', 0.0002]];
+const COSTES = [['0 % (sin comisiones: ¿hay algo de base?)', 0], ['0,02 % (futuros de oro grandes)', 0.0002], ['0,035 % (Interactive Brokers, futuro de 1 onza: ~1,2 $ por lado sobre ~4.150 $ + 1 tick)', 0.00035], ['0,14 % (PAXG en Binance, como el bot)', 0.0014], ['0,2 % (Interactive Brokers, oro al contado con 1.000 €: mínimo de 2 $ por orden)', 0.002]];
 
 function preparar(c) {
   const cl = c.map((x) => x.c), hi = c.map((x) => x.h), lo = c.map((x) => x.l), v = c.map((x) => x.v);
