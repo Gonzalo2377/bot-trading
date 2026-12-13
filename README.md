@@ -84,6 +84,7 @@ node src/memecoins.js           # la estrategia del vídeo de Grok: memecoins gr
 node src/regimenes.js           # prompt «One-Person AI Hedge Fund»: 4 regímenes (calma, de lado, nervioso, caída libre) y su freno (--vecinos)
 node src/grok_bot.js            # el bot del vídeo de Grok en local (6 agentes, 200 $ ficticios, memecoins de Solana): http://localhost:8790
 node src/rueda_bot.js           # rueda de 10 agentes que vetan trampas (RugCheck, Jupiter, Solana; 200 $ ficticios): http://localhost:8791
+node src/dos_bots.js            # los dos anteriores a la vez, en la misma ventana (Ctrl+C para los dos)
 ```
 
 ## Qué hay en cada archivo
