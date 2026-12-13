@@ -79,6 +79,8 @@ node src/otros_mercados.js      # ¿un bot que no sea de criptos? rebote en bols
 node src/oro_datos.js           # baja todo el histórico de oro gratis (PAXG por horas, futuro del oro y GLD diarios)
 node src/oro_bot.js             # bot de oro: ~35 ideas (tendencia, calendario, noche, rebotes, macro) con años de examen
 node src/oro_diario.js          # bot de oro que opera cada día (velas de 1 h): rupturas, VWAP, volumen, velas, noche... frente al azar
+node src/funding.js             # idea del artículo de X: el funding de los futuros en extremos (70 % para mirar, 30 % sin tocar, nota t > 3)
+node src/memecoins.js           # la estrategia del vídeo de Grok: memecoins graduadas de pump.fun, 10 % por compra, stop 8 %, deja correr desde +15 %
 ```
 
 ## Qué hay en cada archivo
