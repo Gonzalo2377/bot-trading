@@ -1,10 +1,11 @@
 // EL BOT DEL VÍDEO «Le doy 200 $ a Grok Bot» (memecoins de Solana), en local y con DINERO FICTICIO.
 // Seis agentes en cadena, como en el vídeo, con precios reales de GeckoTerminal (gratis, sin cuenta ni cartera):
-//   SCOUT     mira las monedas ya "graduadas" de pump.fun (su mercado PumpSwap) cada minuto
+//   SCOUT     mira las monedas nuevas que se van creando en Solana (de cualquier mercado) y vigila cada una sus primeros 45 min
 //   FILTER    se queda con las que mueven 40.000 $ o más en la última hora (y tienen algo de dinero para comprar y vender)
 //   ANALYST   las ordena de más a menos volumen y elige la primera que no tengamos
 //   EXECUTOR  compra con el 10 % del dinero, contando comisión y deslizamiento
-//   RISK      cada 20 s: vende si cae un 8 %; si llega a +15 %, la deja correr y vende si cae un 10 % desde lo más alto
+//   RISK      cada 20 s: vende si cae un 8 %; si llega a +15 %, la deja correr y vende si cae un 10 % desde lo más alto.
+//             Si se llevan el dinero de la moneda (rug pull), vende por lo poco que quede.
 //   LOGGER    lo apunta todo
 // No toca dinero real: no hay cartera, ni claves, ni órdenes. Solo lee precios públicos.
 //   node src/grok_bot.js      →  http://localhost:8790
@@ -18,7 +19,7 @@ const DIR = path.join(ROOT, 'data', 'grok'), FILE = path.join(DIR, 'estado.json'
 const PORT = Number(process.env.PORT) || 8790;
 const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01 };
 const AGENTES = {
-  scout: 'Mira las monedas graduadas de pump.fun',
+  scout: 'Mira las monedas nuevas de Solana',
   filter: `Deja pasar las que mueven ≥ ${(REGLAS.volMin / 1000).toFixed(0)}.000 $ en 1 h`,
   analyst: 'Ordena por volumen y elige la primera',
   executor: 'Compra con el 10 % del dinero',
@@ -54,47 +55,67 @@ function decir(agente, texto, tipo = '') {
   E.mensajes.unshift({ n: ++E.nmsg, t: Date.now(), agente, texto, tipo });
   if (E.mensajes.length > 1500) E.mensajes.length = 1500;
 }
-const valor = () => E.cash + Object.values(E.abiertas).reduce((a, p) => a + p.qty * p.ultimo, 0);
+// Lo que de verdad se cobraría al vender: en un mercado tipo Uniswap, si dentro hay poco dinero, vender hunde el precio
+// (con Q dólares en el lado del SOL y una venta que vale V a precio de ahora, se reciben Q·V/(Q+V))
+const cobrable = (v, liq) => { const q = Math.max(liq, 0) / 2; return q > 0 ? (q * v) / (q + v) : 0; };
+const valor = () => E.cash + Object.values(E.abiertas).reduce((a, p) => a + cobrable(p.qty * p.ultimo, p.liq ?? 1e12), 0);
+const VIGILA = 45 * 60000; // cuánto tiempo se vigila cada moneda nueva
+const RUG = 1000; // si a una moneda le quedan menos de 1.000 $ dentro, se han llevado el dinero
 // Deslizamiento en un mercado tipo Uniswap: cuanto más grande es la compra frente al dinero del mercado, peor precio
 const desliz = (inv, liq) => REGLAS.deslizBase + inv / Math.max(liq / 2, 1);
 
 function vender(p, precio, motivo) {
-  const s = desliz(p.qty * precio, p.liq), bruto = p.qty * precio, fee = bruto * REGLAS.comision + REGLAS.gas, sl = bruto * s;
-  const neto = bruto - fee - sl;
+  const v = p.qty * precio, bruto = cobrable(v, p.liq) * (1 - REGLAS.deslizBase), fee = Math.min(bruto, bruto * REGLAS.comision + REGLAS.gas), sl = v - bruto;
+  const neto = bruto - fee;
   E.cash += neto; E.comisiones += fee; E.deslizamiento += sl;
-  const op = { hist: (p.hist || []).filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1).concat([[Date.now(), precio]]), id: p.id, nombre: p.nombre, entrada: p.entrada, salida: precio, invertido: p.invertido, recibido: neto, resultado: neto - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo };
+  const op = { pool: p.pool, hist: (p.hist || []).filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1).concat([[Date.now(), precio]]), id: p.id, nombre: p.nombre, entrada: p.entrada, salida: precio, invertido: p.invertido, recibido: neto, resultado: neto - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo };
   E.cerradas.unshift(op); if (E.cerradas.length > 3000) E.cerradas.length = 3000;
   delete E.abiertas[p.id];
-  decir('risk', `${p.nombre}: ${motivo}. Vendo a ${precio.toPrecision(4)} $ (${op.resultado >= 0 ? '+' : ''}${((op.resultado / p.invertido) * 100).toFixed(1)} %).`, op.resultado >= 0 ? 'bien' : 'mal');
+  decir('risk', `${p.nombre}: ${motivo}. Vendo a ${precio.toPrecision(4)} $${sl > v * 0.05 ? ` y por falta de dinero dentro solo cobro ${usd(neto)}` : ''} (${op.resultado >= 0 ? '+' : ''}${((op.resultado / p.invertido) * 100).toFixed(1)} %).`, op.resultado >= 0 ? 'bien' : 'mal');
   decir('logger', `Apunto la venta de ${p.nombre}: ${op.resultado >= 0 ? '+' : ''}${usd(op.resultado)} tras comisiones y deslizamiento.`);
 }
 
 // Cada minuto: Scout → Filter → Analyst → Executor
 async function cadena() {
   if (E.pausado) return;
-  const pools = [];
-  for (let p = 1; p <= 3; p++) {
-    const j = await pedir(`${API}/dexes/pumpswap/pools?page=${p}&sort=h24_volume_usd_desc`);
-    if (!j) break;
-    for (const x of j.data) { const a = x.attributes; pools.push({ id: a.address, nombre: a.name.replace(/ \/ SOL$/, ''), precio: +a.base_token_price_usd, vol: +a.volume_usd.h1, liq: +a.reserve_in_usd, cambio: +a.price_change_percentage.h1 }); }
-    await espera(2500);
+  // 1) Las monedas recién creadas en Solana (unas 7 por minuto: la primera página cubre los últimos ~3 min)
+  const j = await pedir(`${API}/new_pools?page=1`);
+  if (!j) return decir('scout', 'GeckoTerminal no responde; lo intento en un minuto.', 'mal');
+  E.watch ||= {};
+  let nuevas = 0;
+  for (const x of j.data) {
+    const a = x.attributes;
+    if (!E.watch[a.address]) nuevas++;
+    E.watch[a.address] = { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), dex: x.relationships.dex.data.id, nombre: a.name.replace(/ \/ .*$/, ''), creada: Date.parse(a.pool_created_at) };
+  }
+  // 2) Cada una se vigila sus primeros 45 minutos: es cuando las que tienen tirón mueven más dinero
+  for (const [k, w] of Object.entries(E.watch)) if (Date.now() - w.creada > VIGILA) delete E.watch[k];
+  const ids = Object.keys(E.watch).slice(-450), pools = [];
+  for (let k = 0; k < ids.length; k += 30) {
+    await espera(2200);
+    const r = await pedir(`${API}/pools/multi/${ids.slice(k, k + 30).join(',')}`);
+    for (const x of r?.data || []) {
+      const a = x.attributes, w = E.watch[a.address]; if (!w) continue;
+      pools.push({ id: w.token, pool: a.address, dex: w.dex, nombre: w.nombre, precio: +a.base_token_price_usd, vol: +a.volume_usd.h1, liq: +a.reserve_in_usd, cambio: +a.price_change_percentage.h1, creada: w.creada });
+    }
   }
   if (!pools.length) return decir('scout', 'GeckoTerminal no responde; lo intento en un minuto.', 'mal');
   for (const p of pools) E.vistos[p.id] = 1;
-  decir('scout', `He mirado ${pools.length} monedas graduadas en PumpSwap.`);
+  const dex = {}; for (const p of pools) dex[p.dex] = (dex[p.dex] || 0) + 1;
+  decir('scout', `${nuevas} monedas nuevas en Solana desde la última vuelta. Vigilo las ${pools.length} creadas en los últimos 45 min (${Object.entries(dex).sort((a, b) => b[1] - a[1]).map(([d, n]) => `${d} ${n}`).join(', ')}).`);
   const ok = pools.filter((p) => p.vol >= REGLAS.volMin && p.liq >= REGLAS.liqMin && p.precio > 0);
   const sinLiq = pools.filter((p) => p.vol >= REGLAS.volMin && p.liq < REGLAS.liqMin).length;
   for (const p of ok) E.pasan[p.id] = 1;
   decir('filter', `${ok.length} pasan: más de 40.000 $ en la última hora.${sinLiq ? ` Descarto ${sinLiq} con mucho volumen pero casi sin dinero dentro (no se podría vender).` : ''}`);
   const cand = ok.filter((p) => !E.abiertas[p.id]).sort((a, b) => b.vol - a.vol);
-  if (!cand.length) return decir('analyst', 'No hay ninguna nueva que no tengamos ya.');
+  if (!cand.length) return decir('analyst', ok.length ? 'Las que pasan ya las tenemos compradas.' : 'No me ha llegado ninguna: espero a la siguiente vuelta.');
   const elegida = cand[0];
   decir('analyst', `La que más mueve es ${elegida.nombre}: ${Math.round(elegida.vol).toLocaleString('es-ES')} $ en 1 h (${elegida.cambio >= 0 ? '+' : ''}${elegida.cambio.toFixed(0)} % en 1 h). Se la paso al Executor.`);
   const eq = valor(), inv = eq * REGLAS.parte;
   if (E.cash < inv) return decir('executor', `Sin dinero libre: hace falta ${usd(inv)} y quedan ${usd(E.cash)}. Espero a que se cierre alguna.`);
   const s = desliz(inv, elegida.liq), fee = inv * REGLAS.comision + REGLAS.gas, sl = inv * s, dentro = inv - fee - sl;
   E.cash -= inv; E.comisiones += fee; E.deslizamiento += sl;
-  E.abiertas[elegida.id] = { id: elegida.id, nombre: elegida.nombre, entrada: elegida.precio, qty: dentro / elegida.precio, invertido: inv, pico: elegida.precio, ultimo: elegida.precio, liq: elegida.liq, t: Date.now(), hist: [[Date.now(), elegida.precio]] };
+  E.abiertas[elegida.id] = { id: elegida.id, token: elegida.id, pool: elegida.pool, nombre: elegida.nombre, entrada: elegida.precio, qty: dentro / elegida.precio, invertido: inv, pico: elegida.precio, ultimo: elegida.precio, liq: elegida.liq, t: Date.now(), hist: [[Date.now(), elegida.precio]] };
   decir('executor', `Compro ${usd(inv)} de ${elegida.nombre} a ${elegida.precio.toPrecision(4)} $ (comisión ${usd(fee)}, deslizamiento ${usd(sl)}).`, 'compra');
   decir('logger', `Apunto la compra de ${elegida.nombre}. Abiertas: ${Object.keys(E.abiertas).length}.`);
 }
@@ -102,13 +123,20 @@ async function cadena() {
 // Cada 20 s: Risk vigila las abiertas con su precio de ahora
 async function vigilar() {
   const ids = Object.keys(E.abiertas), antes = E.cerradas.length;
-  for (let k = 0; k < ids.length; k += 30) {
-    const j = await pedir(`${API}/pools/multi/${ids.slice(k, k + 30).join(',')}`);
+  // Las nuevas se siguen por la moneda (precio y dinero dentro sumando todos sus mercados, también si se gradúa); las de antes, por su mercado
+  const porToken = ids.filter((id) => E.abiertas[id].token), porPool = ids.filter((id) => !E.abiertas[id].token);
+  const lotes = [];
+  for (let k = 0; k < porToken.length; k += 30) lotes.push(['tokens', porToken.slice(k, k + 30)]);
+  for (let k = 0; k < porPool.length; k += 30) lotes.push(['pools', porPool.slice(k, k + 30)]);
+  for (const [tipo, lote] of lotes) {
+    const j = await pedir(`${API}/${tipo}/multi/${lote.join(',')}`);
     if (!j) continue;
     for (const x of j.data) {
-      const p = E.abiertas[x.attributes.address]; if (!p) continue;
-      const precio = +x.attributes.base_token_price_usd; if (!(precio > 0)) continue;
-      p.ultimo = precio; p.liq = +x.attributes.reserve_in_usd || p.liq;
+      const a = x.attributes, p = E.abiertas[a.address]; if (!p) continue;
+      const precio = +(tipo === 'tokens' ? a.price_usd : a.base_token_price_usd); if (!(precio > 0)) continue;
+      const liq = +(tipo === 'tokens' ? a.total_reserve_in_usd : a.reserve_in_usd);
+      p.ultimo = precio; if (Number.isFinite(liq)) p.liq = liq;
+      if (p.liq < RUG) { vender(p, precio, `se han llevado el dinero de la moneda (le quedan ${usd(p.liq)} dentro): era una trampa`); continue; }
       (p.hist ||= [[p.t, p.entrada]]).push([Date.now(), precio]); if (p.hist.length > 270) p.hist.splice(1, 1); // 90 min de precios para su minigráfico
       const activa = p.pico >= p.entrada * (1 + REGLAS.activa);
       if (!activa && precio <= p.entrada * (1 - REGLAS.stop)) vender(p, precio, 'cae un 8 %');
