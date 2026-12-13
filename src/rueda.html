@@ -47,6 +47,7 @@
   .main::before { content: ''; position: absolute; inset: -40%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,138,31,.055) 0deg 3deg, transparent 3deg 11deg); -webkit-mask: radial-gradient(circle at 50% 50%, #000 0%, transparent 52%); mask: radial-gradient(circle at 50% 50%, #000 0%, transparent 52%); animation: gira 240s linear infinite; pointer-events: none; }
   .main::after { content: ''; position: absolute; left: 50%; top: 52%; width: 560px; height: 560px; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(255,120,20,.16), transparent 62%); pointer-events: none; }
   .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; position: relative; z-index: 2; }
+  .live { font-size: 10.5px; letter-spacing: 1px; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,77,94,.5); color: #ff7a86; background: rgba(255,77,94,.1); transition: all .3s; } .live.rp { border-color: var(--line-2); color: var(--text-3); background: none; } .live:empty { display: none; }
   .bar .r { margin-left: auto; font-size: 11px; color: var(--gr); letter-spacing: .5px; } .bar .r.no { color: var(--text-3); }
   .col { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 14px; }
   .stat .v { font: 800 30px/1.05 var(--sans); letter-spacing: -.8px; font-variant-numeric: tabular-nums; margin-top: 3px; }
@@ -150,7 +151,7 @@
   </div>
 
   <section class="panel main" aria-label="La rueda de agentes">
-    <div class="bar"><span class="lbl" id="ttl">Rueda · 10 agentes</span><span class="r no" id="hold">● buscando</span></div>
+    <div class="bar"><span class="lbl" id="ttl">Rueda · 10 agentes</span><span class="live" id="modo"></span><span class="r no" id="hold">● buscando</span></div>
     <div class="col l">
       <div class="stat"><div class="lbl">Monedas vistas</div><div class="v" id="s1">–</div></div>
       <div class="stat"><div class="lbl">Revisadas</div><div class="v" id="s2">–</div></div>
@@ -312,9 +313,10 @@ function tic() {
     const s = siguiente();
     if (!s) { idle(S); Dr.timer = setTimeout(tic, 1400); return; }
     Dr.cur = { ...s, o: orbita(s.e) }; Dr.paso = -1;
+    $('modo').className = 'live' + (s.nueva ? '' : ' rp'); $('modo').textContent = s.nueva ? '● EN DIRECTO' : '↺ REPASO DE LAS ' + hm(s.e.t);
     const o = Dr.cur.o; o.prog = 0; o.pas = 0; o.vet = 0; o.veto = '';
     for (const k of ORDEN) agente(k, null, false);
-    ticks(0, 0); consenso(null, s.e.nombre); veredicto('wait', s.e);
+    ticks(0, 0); consenso(null, s.e.nombre); veredicto(s.nueva ? 'wait' : 'repaso', s.e);
     Dr.timer = setTimeout(tic, 380); return;
   }
   const { e, o, nueva } = Dr.cur, vel = nueva ? 780 : 480;
@@ -338,13 +340,20 @@ function tic() {
     agente('executor', null, true); Dr.act = 'executor';
     consenso(e.consenso, e.nombre);
     const d = e.decision, need = nf(S?.reglas?.consenso ?? 0.8);
-    transmite('executor', d === 'compra' ? `Nadie la veta y el consenso es ${nf(e.consenso)}: compra.` : d === 'poco' ? `Consenso ${nf(e.consenso)}, por debajo de ${need}: no compra.` : `La veta${e.vetos.length > 1 ? 'n' : ''} ${e.vetos.map((k) => NOM[k]).join(', ')}: no compra.`, d === 'compra');
-    veredicto(d, e);
+    const ya = !nueva ? `A las ${hm(e.t)} ` : '';
+    transmite('executor', d === 'compra' ? (nueva ? `Nadie la veta y el consenso es ${nf(e.consenso)}: compra.` : `${ya}nadie la vetó: la compró. ${vendida(e)}`) : d === 'poco' ? `${ya}consenso ${nf(e.consenso)}, por debajo de ${need}: no compra.` : `${ya}la veta${e.vetos.length > 1 ? 'n' : ''} ${e.vetos.map((k) => NOM[k]).join(', ')}: no compra.`, d === 'compra');
+    veredicto(d === 'compra' && !nueva ? 'compro' : d, e);
     Dr.timer = setTimeout(tic, nueva ? 2200 : 1300); return;
   }
   agente('executor', null, false); Dr.act = null; Dr.cur = null; tic();
 }
+function vendida(e) { // qué pasó después con una compra ya hecha
+  const S = window.__S, o = L.cerradas.find((x) => x.id === e.id && Math.abs(x.abierta - e.t) < 120000);
+  if (o) return `La vendió a las ${hm(o.cerrada)}: ${usd(o.resultado, true)}.`;
+  return S?.abierta?.id === e.id ? 'Sigue comprada.' : '';
+}
 function idle(S) {
+  $('modo').textContent = '';
   Dr.act = 'scout'; for (const k of ORDEN) agente(k, null, k === 'scout' && !S?.pausado);
   ticks(0, 0); consenso(null, '');
   transmite('scout', S?.pausado ? 'En pausa: no busca ni compra.' : S?.agentes?.scout?.txt || 'Buscando monedas nuevas…', null);
@@ -366,10 +375,10 @@ function transmite(k, txt, ok) {
 let vdLast = '';
 function veredicto(d, e) {
   const S = window.__S, b = $('vd');
-  const [cls, txt] = { compra: ['', 'COMPRAR'], veto: ['no', 'VETADA'], poco: ['low', 'ESPERAR'], hold: ['hold', 'EN CARTERA'], pausa: ['wait', 'EN PAUSA'] }[d] || ['wait', e ? 'REVISANDO' : 'BUSCANDO'];
+  const [cls, txt] = { compra: ['', 'COMPRAR'], compro: ['hold', 'YA COMPRADA'], veto: ['no', 'VETADA'], poco: ['low', 'ESPERAR'], hold: ['hold', 'EN CARTERA'], pausa: ['wait', 'EN PAUSA'], repaso: ['wait', 'REPASO'] }[d] || ['wait', e ? 'REVISANDO' : 'BUSCANDO'];
   if (vdLast !== cls + txt) { b.className = 'vd ' + cls; b.textContent = txt; if (cls !== 'wait') { b.classList.remove('go'); b.offsetWidth; b.classList.add('go'); } vdLast = cls + txt; }
   const p = S?.abierta, x = e || (p ? { nombre: p.nombre } : null);
-  const why = !e ? 'comprada · Jupiter le pone precio cada 10 s' : d === 'veto' ? (e.votos?.[e.vetos[0]]?.txt || '') : d === 'compra' ? `nadie la veta · consenso ${nf(e.consenso)}` : d === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : 'los agentes la están revisando';
+  const why = !e ? 'comprada · Jupiter le pone precio cada 10 s' : d === 'veto' ? (e.votos?.[e.vetos[0]]?.txt || '') : d === 'repaso' ? `así la revisaron a las ${hm(e.t)}` : d === 'compro' ? `la compró a las ${hm(e.t)} · ${vendida(e).replace(/^L/, 'l').replace(/^S/, 's')}` : d === 'compra' ? `nadie la veta · consenso ${nf(e.consenso)}` : d === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : 'los agentes la están revisando';
   $('vc').innerHTML = x ? `${av(x.nombre)}<div><div>$${esc(x.nombre.toUpperCase())}</div><div class="why">${esc(why)}</div></div>` : '';
 }
 
@@ -398,7 +407,7 @@ function frame(now) {
     const finPas = VET.filter((k) => votoOk(o.e, k)).length, finVeto = o.e.vetos?.[0] ? COD[o.e.vetos[0]] : '';
     const enCurso = act && Dr.paso < VET.length;
     const pas = enCurso ? o.pas : finPas, veto = enCurso ? o.veto : finVeto;
-    const st = veto ? `✕ ${veto}` : !enCurso && o.e.decision === 'compra' ? '✓ COMPRA' : `✓ ${pas}/8`;
+    const st = veto ? `✕ ${veto}` : !enCurso && o.e.decision === 'compra' ? (Date.now() - o.e.t > 60000 ? '✓ COMPRADA' : '✓ COMPRA') : `✓ ${pas}/8`;
     const cs = g.querySelector('.cs'); if (cs.textContent !== st) cs.textContent = st;
     cs.setAttribute('fill', veto ? '#ff4d5e' : !enCurso && o.e.decision === 'compra' ? '#ffb35c' : '#36d98a');
     g.querySelector('.cb').setAttribute('stroke', veto ? 'rgba(255,77,94,.85)' : act ? '#ffb35c' : 'rgba(255,255,255,.25)');
