@@ -29,7 +29,7 @@ const SOL = 'So11111111111111111111111111111111111111112';
 const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json');
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
-  capital: 200, parte: 0.25, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
+  capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
   idaVuelta: 0.15, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 10, descanso: 10,
 };
 const AGENTES = {
@@ -42,18 +42,20 @@ const AGENTES = {
   venta: ['Prueba de venta', 'Se puede vender sin perder mucho', true],
   volumen: ['Volumen', 'El volumen es real y la gente vende', true],
   impulso: ['Impulso', 'Ni se desploma ni sube de forma absurda', true],
-  executor: ['Ejecutor', `Compra con consenso ≥ ${REGLAS.consenso.toFixed(2)}; stop −12 %`, false],
+  executor: ['Ejecutor', `Compra con consenso ≥ ${REGLAS.consenso.toFixed(2)}, hasta ${REGLAS.maxAbiertas} a la vez; stop −12 %`, false],
 };
 const VETAN = Object.keys(AGENTES).filter((k) => AGENTES[k][2]);
 
 const nuevo = () => ({
-  inicio: Date.now(), cash: REGLAS.capital, abierta: null, cerradas: [], curva: [[Date.now(), REGLAS.capital]], mensajes: [],
+  inicio: Date.now(), cash: REGLAS.capital, abiertas: [], cerradas: [], curva: [[Date.now(), REGLAS.capital]], mensajes: [],
   vistos: {}, rechazos: {}, reintentos: {}, evaluadas: [], cuenta: { revisadas: 0, vetadas: 0, compradas: 0 }, espera: {}, negra: {}, watch: {}, pausado: false, rueda: null, costes: 0,
   agentes: Object.fromEntries(Object.keys(AGENTES).map((k) => [k, { t: 0, txt: 'Esperando…' }])),
 });
 let E;
 try { E = JSON.parse(await fs.readFile(FILE, 'utf8')); } catch { E = nuevo(); }
 E.nmsg ||= 0; E.prox = { scan: 0, risk: 0 }; E.fase = ''; E.reintentos ||= {}; E.cuenta ||= { revisadas: E.evaluadas.length, vetadas: E.evaluadas.filter((x) => x.decision !== 'compra').length, compradas: E.cerradas.length + (E.abierta ? 1 : 0) };
+// Antes solo había una moneda comprada (abierta); ahora puede haber varias (abiertas)
+E.abiertas ||= E.abierta ? [E.abierta] : []; delete E.abierta;
 const limpia = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 // Al arrancar sin nada que vigilar, aprovecha las monedas que ya vigila el bot del vídeo (si lo tienes): así no espera 45 min
 if (!Object.keys(E.watch || {}).length) try {
@@ -71,7 +73,7 @@ function decir(agente, texto, tipo = '') {
   E.mensajes.unshift({ n: ++E.nmsg, t: Date.now(), agente, texto, tipo });
   if (E.mensajes.length > 1500) E.mensajes.length = 1500;
 }
-const valor = () => E.cash + (E.abierta ? E.abierta.valor : 0);
+const valor = () => E.cash + E.abiertas.reduce((a, p) => a + p.valor, 0);
 
 // ---------- Fuentes de datos ----------
 // GeckoTerminal deja unas 30 consultas por minuto (compartidas con el bot del vídeo). Si dice «espera», no se espera:
@@ -235,11 +237,11 @@ async function cadena() {
   }
   if (!pools.length) return decir('scout', 'DexScreener no responde; lo intento en la siguiente vuelta.', 'mal');
   const ahora = Date.now();
-  const cand = pools.filter((p) => p.vol >= REGLAS.volMin && (p.liq >= REGLAS.liqMin || (p.liq == null && p.dex === 'pumpfun')) && !E.negra[p.id] && !(E.espera[p.id] > ahora) && p.id !== E.abierta?.id)
+  const cand = pools.filter((p) => p.vol >= REGLAS.volMin && (p.liq >= REGLAS.liqMin || (p.liq == null && p.dex === 'pumpfun')) && !E.negra[p.id] && !(E.espera[p.id] > ahora) && !E.abiertas.some((x) => x.id === p.id))
     .sort((a, b) => b.vol - a.vol).filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i);
   decir('scout', `${j ? `${nuevas} monedas nuevas desde la última vuelta.` : 'GeckoTerminal está saturado: sigo con las que ya tenía.'} Vigilo ${pools.length} creadas en los últimos ${REGLAS.vigila} min; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
   E.ronda = { t: Date.now(), n: cand.length, vigiladas: pools.length };
-  if (E.abierta) return decir('executor', `Ya tengo ${E.abierta.nombre}: una moneda cada vez. Solo la vigilo.`);
+  if (E.abiertas.length >= REGLAS.maxAbiertas) return decir('executor', `Ya tengo ${E.abiertas.length} monedas (${E.abiertas.map((p) => p.nombre).join(', ')}), el máximo. Solo las vigilo.`);
   if (!cand.length) return;
   for (const c of cand.slice(0, REGLAS.porVuelta)) {
     const inv = Math.min(E.cash, valor() * REGLAS.parte);
@@ -249,17 +251,18 @@ async function cadena() {
     if (R.decision === 'veto') { decir('executor', `${c.nombre}: ${R.vetos.length === 1 ? 'un agente la veta' : `la vetan ${R.vetos.length} agentes`} (consenso ${R.consenso.toFixed(2)}). No compro.`, 'mal'); continue; }
     if (R.decision === 'poco') { decir('executor', `${c.nombre}: nadie la veta, pero el consenso es ${R.consenso.toFixed(2)} y hace falta ${REGLAS.consenso.toFixed(2)}. No compro.`); continue; }
     if (inv < 1) { decir('executor', 'No queda dinero libre.'); return; }
-    await comprar(c, R, inv); return;
+    await comprar(c, R, inv);
+    if (E.abiertas.length >= REGLAS.maxAbiertas) return;
   }
 }
 
 async function comprar(c, R, inv) {
   const [cIni, bIni] = await Promise.all([R.creator ? saldo(R.creator, c.id) : null, R.ballena ? saldo(R.ballena, c.id) : null]);
   E.cash -= inv; E.costes += REGLAS.gas; E.cuenta.compradas++;
-  E.abierta = {
+  E.abiertas.push({
     id: c.id, pool: c.pool, nombre: c.nombre, invertido: inv, qty: R.ida, valor: R.back, pico: R.back, t: Date.now(), hist: [[Date.now(), R.back]],
     consenso: R.consenso, votos: R.votos, creator: R.creator, creatorIni: cIni, ballena: R.ballena, ballenaIni: bIni, sinRuta: 0,
-  };
+  });
   decir('executor', `Compro ${usd(inv)} de ${c.nombre}: nadie la veta y el consenso es ${R.consenso.toFixed(2)}. Si la vendiera ahora mismo recibiría ${usd(R.back)}.`, 'compra');
   if (cIni || bIni) decir('dev', `Vigilo ${[cIni ? 'al creador' : '', bIni ? 'a la mayor cartera' : ''].filter(Boolean).join(' y ')} de ${c.nombre}: si vende${cIni && bIni ? 'n' : ''} más de un 5 %, salimos.`);
 }
@@ -269,39 +272,41 @@ function cerrar(p, recibido, motivo, castigo) {
   E.cash += recibido; E.costes += REGLAS.gas;
   const op = { id: p.id, pool: p.pool, nombre: p.nombre, invertido: p.invertido, recibido, resultado: recibido - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo, consenso: p.consenso, hist: p.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) };
   E.cerradas.unshift(op); if (E.cerradas.length > 3000) E.cerradas.length = 3000;
-  E.abierta = null;
+  E.abiertas = E.abiertas.filter((x) => x !== p);
   if (castigo === 'negra') E.negra[p.id] = motivo; else E.espera[p.id] = Date.now() + REGLAS.espera * 60000;
   decir('executor', `Vendo ${p.nombre}: ${motivo}. Recibo ${usd(recibido)} (${op.resultado >= 0 ? '+' : ''}${usd(op.resultado)}, ${pc(op.resultado / p.invertido, 1)}).${castigo === 'negra' ? ' No la vuelvo a mirar.' : ` La vuelvo a revisar en ${REGLAS.espera} min.`}`, op.resultado >= 0 ? 'bien' : 'mal');
 }
 
 // ---------- Cada 10 s: la moneda comprada, con su precio de venta real ----------
-async function vigilar() {
-  const p = E.abierta;
-  if (p) {
-    const sol = await precioSol(), q = sol ? await cotiza(p.id, SOL, p.qty) : null;
-    if (q?.sinRuta) {
-      if (++p.sinRuta >= 2) cerrar(p, 0, 'Jupiter ya no encuentra a quién venderla: se han llevado el dinero', 'negra');
-    } else if (q) {
-      p.sinRuta = 0;
-      const v = (q.out / 1e9) * sol - REGLAS.gas;
-      if (v > p.valor * 10) decir('executor', `${p.nombre}: dice valer ${Math.round(v / p.valor)} veces más en 20 s. No me lo creo; sigo con el valor de antes.`, 'mal');
-      else { p.valor = v; p.hist.push([Date.now(), v]); if (p.hist.length > 400) p.hist.splice(1, 1); }
-    }
-    if (E.abierta) {
-      // CREADOR y mayor cartera: si venden, salimos al momento
-      for (const [quien, w, ini] of [['El creador', p.creator, p.creatorIni], ['La mayor cartera', p.ballena, p.ballenaIni]]) {
-        if (!E.abierta || !w || !(ini > 0)) continue;
-        const s = await saldo(w, p.id);
-        if (s != null && s < ini * (1 - REGLAS.devVende)) { decir('dev', `${quien} de ${p.nombre} ha vendido el ${Math.round((1 - s / ini) * 100)} % de sus monedas. ¡Fuera!`, 'mal'); cerrar(p, p.valor, `${quien.toLowerCase()} ha empezado a vender`, 'negra'); }
-      }
-    }
-    if (E.abierta) {
-      const activa = p.pico >= p.invertido * (1 + REGLAS.activa);
-      if (!activa && p.valor <= p.invertido * (1 - REGLAS.stop)) cerrar(p, p.valor, 'cae un 12 %');
-      else if (activa && p.valor <= p.pico * (1 - REGLAS.cola)) cerrar(p, p.valor, `cae un 10 % desde lo más alto (${pc(p.pico / p.invertido - 1)})`);
-      else if (p.valor > p.pico) { if (!activa && p.valor >= p.invertido * (1 + REGLAS.activa)) decir('executor', `${p.nombre} ya va ${pc(p.valor / p.invertido - 1)}: la dejo correr.`, 'bien'); p.pico = p.valor; }
+const sigue = (p) => E.abiertas.includes(p);
+async function vigila1(p) {
+  const sol = await precioSol(), q = sol ? await cotiza(p.id, SOL, p.qty) : null;
+  if (q?.sinRuta) {
+    if (++p.sinRuta >= 2) cerrar(p, 0, 'Jupiter ya no encuentra a quién venderla: se han llevado el dinero', 'negra');
+  } else if (q) {
+    p.sinRuta = 0;
+    const v = (q.out / 1e9) * sol - REGLAS.gas;
+    if (v > p.valor * 10) decir('executor', `${p.nombre}: dice valer ${Math.round(v / p.valor)} veces más en 10 s. No me lo creo; sigo con el valor de antes.`, 'mal');
+    else { p.valor = v; p.hist.push([Date.now(), v]); if (p.hist.length > 400) p.hist.splice(1, 1); }
+  }
+  if (sigue(p)) {
+    // CREADOR y mayor cartera: si venden, salimos al momento
+    for (const [quien, w, ini] of [['El creador', p.creator, p.creatorIni], ['La mayor cartera', p.ballena, p.ballenaIni]]) {
+      if (!sigue(p) || !w || !(ini > 0)) continue;
+      const s = await saldo(w, p.id);
+      if (s != null && s < ini * (1 - REGLAS.devVende)) { decir('dev', `${quien} de ${p.nombre} ha vendido el ${Math.round((1 - s / ini) * 100)} % de sus monedas. ¡Fuera!`, 'mal'); cerrar(p, p.valor, `${quien.toLowerCase()} ha empezado a vender`, 'negra'); }
     }
   }
+  if (sigue(p)) {
+    const activa = p.pico >= p.invertido * (1 + REGLAS.activa);
+    if (!activa && p.valor <= p.invertido * (1 - REGLAS.stop)) cerrar(p, p.valor, 'cae un 12 %');
+    else if (activa && p.valor <= p.pico * (1 - REGLAS.cola)) cerrar(p, p.valor, `cae un 10 % desde lo más alto (${pc(p.pico / p.invertido - 1)})`);
+    else if (p.valor > p.pico) { if (!activa && p.valor >= p.invertido * (1 + REGLAS.activa)) decir('executor', `${p.nombre} ya va ${pc(p.valor / p.invertido - 1)}: la dejo correr.`, 'bien'); p.pico = p.valor; }
+  }
+}
+
+async function vigilar() {
+  await Promise.all([...E.abiertas].map(vigila1));
   for (const [k, t] of Object.entries(E.espera)) if (t < Date.now()) delete E.espera[k];
   E.curva.push([Date.now(), +valor().toFixed(4)]); if (E.curva.length > 20000) E.curva.splice(1, 2);
   await guardar();
@@ -324,7 +329,7 @@ http.createServer(async (req, res) => {
       aciertos: c.filter((x) => x.resultado > 0).length, fallos: c.filter((x) => x.resultado <= 0).length, cerrado: c.reduce((a, x) => a + x.resultado, 0),
     }));
   }
-  if (req.method === 'POST' && u.pathname === '/pausa') { E.pausado = !E.pausado; decir('executor', E.pausado ? 'En pausa: no compro nada nuevo (sigo vigilando la abierta).' : 'En marcha otra vez.'); await guardar(); return res.writeHead(204).end(); }
+  if (req.method === 'POST' && u.pathname === '/pausa') { E.pausado = !E.pausado; decir('executor', E.pausado ? 'En pausa: no compro nada nuevo (sigo vigilando las que tengo).' : 'En marcha otra vez.'); await guardar(); return res.writeHead(204).end(); }
   if (req.method === 'POST' && u.pathname === '/reiniciar') { E = { ...nuevo(), nmsg: E.nmsg, prox: E.prox, fase: '', watch: E.watch || {} }; decir('executor', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
   if (u.pathname === '/' || u.pathname === '/index.html') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await fs.readFile(path.join(ROOT, 'src', 'rueda.html')));
   res.writeHead(404).end();

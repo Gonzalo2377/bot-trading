@@ -87,7 +87,8 @@
   .vc { display: flex; gap: 8px; align-items: center; font-size: 12.5px; font-weight: 600; min-height: 34px; } .vc .why { color: var(--text-3); font-size: 11px; font-weight: 400; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .av { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 8.5px var(--mono); color: #fff; flex: none; }
   .pbox { border: 1px solid rgba(255,138,31,.55); border-radius: 12px; padding: 10px 12px; background: linear-gradient(180deg, rgba(255,138,31,.07), transparent); }
-  .pbox .n { display: flex; gap: 8px; align-items: center; font: 800 16px var(--sans); margin: 3px 0 8px; }
+  .pbox .n { display: flex; gap: 8px; align-items: center; font: 800 15px var(--sans); margin: 0 0 4px; } .pbox .n b { margin-left: auto; font: 700 13px var(--mono); } .pbox .n b.up { color: var(--gr); } .pbox .n b.dn { color: var(--rd); }
+  .pr { padding: 8px 0 9px; } .pr + .pr { border-top: 1px solid rgba(255,138,31,.18); } .pbox .lbl { margin-bottom: 2px; }
   .kv { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); padding: 2px 0; } .kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; } .kv b.up { color: var(--gr); } .kv b.dn { color: var(--rd); }
   .pb { height: 5px; border-radius: 9px; background: rgba(255,255,255,.07); margin-top: 7px; overflow: hidden; } .pb i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, var(--or), var(--or-2)); transition: width .6s cubic-bezier(.22,1,.36,1); }
   .rules { font-size: 11px; color: var(--text-3); line-height: 1.7; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -350,14 +351,14 @@ function tic() {
 function vendida(e) { // qué pasó después con una compra ya hecha
   const S = window.__S, o = L.cerradas.find((x) => x.id === e.id && Math.abs(x.abierta - e.t) < 120000);
   if (o) return `La vendió a las ${hm(o.cerrada)}: ${usd(o.resultado, true)}.`;
-  return S?.abierta?.id === e.id ? 'Sigue comprada.' : '';
+  return (S?.abiertas || []).some((p) => p.id === e.id) ? 'Sigue comprada.' : '';
 }
 function idle(S) {
   $('modo').textContent = '';
   Dr.act = 'scout'; for (const k of ORDEN) agente(k, null, k === 'scout' && !S?.pausado);
   ticks(0, 0); consenso(null, '');
   transmite('scout', S?.pausado ? 'En pausa: no busca ni compra.' : S?.agentes?.scout?.txt || 'Buscando monedas nuevas…', null);
-  if (S) veredicto(S.abierta ? 'hold' : S.pausado ? 'pausa' : 'wait', null);
+  if (S) veredicto(S.abiertas?.length ? 'hold' : S.pausado ? 'pausa' : 'wait', null);
 }
 function consenso(v, nombre) {
   const c = $('cv'), L2 = 2 * Math.PI * 76, need = window.__S?.reglas?.consenso ?? 0.8;
@@ -377,7 +378,8 @@ function veredicto(d, e) {
   const S = window.__S, b = $('vd');
   const [cls, txt] = { compra: ['', 'COMPRAR'], compro: ['hold', 'YA COMPRADA'], veto: ['no', 'VETADA'], poco: ['low', 'ESPERAR'], hold: ['hold', 'EN CARTERA'], pausa: ['wait', 'EN PAUSA'], repaso: ['wait', 'REPASO'] }[d] || ['wait', e ? 'REVISANDO' : 'BUSCANDO'];
   if (vdLast !== cls + txt) { b.className = 'vd ' + cls; b.textContent = txt; if (cls !== 'wait') { b.classList.remove('go'); b.offsetWidth; b.classList.add('go'); } vdLast = cls + txt; }
-  const p = S?.abierta, x = e || (p ? { nombre: p.nombre } : null);
+  const A = S?.abiertas || [], x = e || (A.length === 1 ? { nombre: A[0].nombre } : null);
+  if (!e && A.length > 1) { $('vc').innerHTML = `<div><div>${A.length} monedas compradas</div><div class="why">Jupiter les pone precio cada 10 s</div></div>`; return; }
   const why = !e ? 'comprada · Jupiter le pone precio cada 10 s' : d === 'veto' ? (e.votos?.[e.vetos[0]]?.txt || '') : d === 'repaso' ? `así la revisaron a las ${hm(e.t)}` : d === 'compro' ? `la compró a las ${hm(e.t)} · ${vendida(e).replace(/^L/, 'l').replace(/^S/, 's')}` : d === 'compra' ? `nadie la veta · consenso ${nf(e.consenso)}` : d === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : 'los agentes la están revisando';
   $('vc').innerHTML = x ? `${av(x.nombre)}<div><div>$${esc(x.nombre.toUpperCase())}</div><div class="why">${esc(why)}</div></div>` : '';
 }
@@ -427,28 +429,33 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // ---------- Abajo a la izquierda: tu dinero, en palabras y en una línea ----------
-let sel = null; // null: la moneda comprada si hay, si no el saldo · 'saldo' · 'abierta' · una operación cerrada
+let sel = null; // null: la primera moneda comprada si hay, si no el saldo · 'saldo' · 'a:' + moneda comprada · una operación cerrada
 const opKey = (o) => o.id + '@' + o.abierta;
 const pon = (n, html) => { if (n._h !== html) { n.innerHTML = html; n._h = html; } }; // solo toca la página si algo ha cambiado (así un clic no se pierde)
 const hms = (t) => new Date(t).toLocaleTimeString('es-ES');
 const dura = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' + (s % 60 && s < 600 ? ' ' + (s % 60) + ' s' : '') : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
 function grafico(S) {
-  const p = S.abierta, ops = L.cerradas;
+  const A = S.abiertas || [], ops = L.cerradas;
   let modo = sel;
-  if (!modo || (modo === 'abierta' && !p) || (modo !== 'saldo' && modo !== 'abierta' && !ops.some((o) => opKey(o) === modo))) modo = p ? 'abierta' : 'saldo';
+  const viva = (m) => m?.startsWith('a:') && A.find((x) => 'a:' + x.id === m);
+  if (!modo || (modo.startsWith('a:') && !viva(modo)) || (modo !== 'saldo' && !modo.startsWith('a:') && !ops.some((o) => opKey(o) === modo))) modo = A.length ? 'a:' + A[0].id : 'saldo';
+  const p = viva(modo);
   const o = ops.find((x) => opKey(x) === modo);
   // La frase de arriba: lo que pasa ahora mismo
-  pon($('est'), p
-    ? `Ahora tienes comprada ${av(p.nombre)} <b>$${esc(p.nombre.toUpperCase())}</b> desde las ${hm(p.t)}. Pagaste <b>${usd(p.invertido)}</b> y si la vendieras ahora te darían <b>${usd(p.valor)}</b> (<span class="${p.valor >= p.invertido ? 'up' : 'dn'}">${pct(p.valor / p.invertido - 1)}</span>).`
+  const inv = A.reduce((a, x) => a + x.invertido, 0), val = A.reduce((a, x) => a + x.valor, 0);
+  pon($('est'), A.length > 1
+    ? `Ahora tienes <b>${A.length} monedas compradas</b>: ${A.map((x) => `${av(x.nombre)} <b>$${esc(x.nombre.toUpperCase())}</b> <span class="${x.valor >= x.invertido ? 'up' : 'dn'}">${pct(x.valor / x.invertido - 1)}</span>`).join(', ')}. Pagaste <b>${usd(inv)}</b> y si las vendieras ahora te darían <b>${usd(val)}</b>.`
+    : A.length
+    ? `Ahora tienes comprada ${av(A[0].nombre)} <b>$${esc(A[0].nombre.toUpperCase())}</b> desde las ${hm(A[0].t)}. Pagaste <b>${usd(A[0].invertido)}</b> y si la vendieras ahora te darían <b>${usd(A[0].valor)}</b> (<span class="${A[0].valor >= A[0].invertido ? 'up' : 'dn'}">${pct(A[0].valor / A[0].invertido - 1)}</span>).`
     : `Ahora <b>no tienes ninguna moneda comprada</b>: la rueda sigue buscando. Tienes <b>${usd(S.cash)}</b> libres.`);
   // Cabecera del gráfico
   const h = $('chh');
   if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span>`);
-  else if (modo === 'abierta') pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada 10 s</span><span class="tag">● COMPRADA AHORA</span>`);
+  else if (p) pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada 10 s</span><span class="tag">● COMPRADA AHORA</span>`);
   else pon(h, `${av(o.nombre)}<h3>$${esc(o.nombre.toUpperCase())}</h3><span class="m">de ${hms(o.abierta)} a ${hms(o.cerrada)} · ${dura(o.cerrada - o.abierta)}</span><span class="tag off">VENDIDA · <b class="${o.resultado >= 0 ? 'up' : 'dn'}">${usd(o.resultado, true)}</b></span>`);
   // Botones: saldo, la comprada y las operaciones cerradas
   const chip = (k, a, b, c = '') => `<button class="op${k === modo ? ' on' : ''}" data-k="${esc(k)}"><span>${a}</span><b class="${c}">${b}</b></button>`;
-  pon($('ops'), chip('saldo', 'Saldo', usd(S.valor)) + (p ? chip('abierta', `$${esc(p.nombre.toUpperCase())} · ahora`, pct(p.valor / p.invertido - 1), p.valor >= p.invertido ? 'up' : 'dn') : '')
+  pon($('ops'), chip('saldo', 'Saldo', usd(S.valor)) + A.map((x) => chip('a:' + x.id, `$${esc(x.nombre.toUpperCase())} · ahora`, pct(x.valor / x.invertido - 1), x.valor >= x.invertido ? 'up' : 'dn')).join('')
     + ops.slice(0, 30).map((x) => chip(opKey(x), `$${esc(x.nombre.toUpperCase())} · ${hm(x.cerrada)}`, usd(x.resultado, true), x.resultado >= 0 ? 'up' : 'dn')).join(''));
   $('ops').onclick = (ev) => { const b = ev.target.closest('.op'); if (b) { sel = b.dataset.k; grafico(window.__S); } };
   // Los puntos, las líneas de referencia y las marcas
@@ -459,7 +466,7 @@ function grafico(S) {
     const t0 = pts[0]?.[0] ?? 0;
     for (const x of ops) if (x.cerrada >= t0) { const q = L.curva.find(([t]) => t >= x.cerrada) || L.curva.at(-1); marcas.push({ t: x.cerrada, v: q[1], txt: usd(x.resultado, true), ok: x.resultado >= 0 }); }
   } else {
-    const q = modo === 'abierta' ? p : o;
+    const q = p || o;
     pts = [...(q.hist || [])]; if (o) pts.push([o.cerrada, o.recibido]);
     base = q.invertido;
     refs.push({ v: base, txt: `pagaste ${usd(base)}`, col: '#ffb35c' });
@@ -484,7 +491,7 @@ function grafico(S) {
   s += `<path d="${line} L${X(ts.at(-1))} ${H - pb} L${X(t0)} ${H - pb} Z" fill="url(#ar)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   for (const k of marcas) { const x = X(k.t), y = Y(k.v), c = k.ok == null ? '#ff8a1f' : k.ok ? '#36d98a' : '#ff4d5e', tw2 = k.txt.length * 6.6 + 12, lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2);
     s += `<circle cx="${x}" cy="${y}" r="5" fill="${c}" stroke="#0f0d0b" stroke-width="2"/><rect x="${lx - tw2 / 2}" y="${y - 30}" width="${tw2}" height="18" rx="5" fill="${c}"/><text x="${lx}" y="${y - 17.5}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${k.ok == null ? '#1a0d00' : k.ok ? '#032313' : '#fff'}">${esc(k.txt)}</text>`; }
-  s += `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="#fff"/>` + (modo === 'abierta' || modo === 'saldo' ? `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="none" stroke="#fff"><animate attributeName="r" values="4;11" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.6s" repeatCount="indefinite"/></circle>` : '');
+  s += `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="#fff"/>` + (p || modo === 'saldo' ? `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="none" stroke="#fff"><animate attributeName="r" values="4;11" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.6s" repeatCount="indefinite"/></circle>` : '');
   s += `<rect x="${w - pr + 6}" y="${Y(last) - 11}" width="${pr - 8}" height="22" rx="6" fill="${col}"/><text x="${w - pr / 2 + 2}" y="${Y(last) + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${up ? '#032313' : '#fff'}">${nf(last)} $</text>`;
   const fT = t1 - t0 < 15 * 60000 ? hms : hm;
   s += [t0, (t0 + t1) / 2, t1].map((t, j) => `<text x="${X(t)}" y="${H - 6}" font-size="10.5" fill="#6f655a" text-anchor="${['start', 'middle', 'end'][j]}">${fT(t)}</text>`).join('');
@@ -511,7 +518,7 @@ function registro(S) {
     if (e.decision === 'compra') continue; // la compra sale con su importe
     ev.push({ k: 'e' + e.id + e.t, t: e.t, tag: ['', 'NO COMPRA'], n: e.nombre, rt: ['', e.decision === 'poco' ? 'consenso bajo' : 'la veta ' + (NOM[e.vetos[0]] || '')], why: e.decision === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : [COD[e.vetos[0]], e.votos?.[e.vetos[0]]?.txt].filter(Boolean).join(' · ') });
   }
-  const ops = [...L.cerradas]; if (S.abierta) ops.push({ ...S.abierta, abierta: S.abierta.t, viva: true });
+  const ops = [...L.cerradas, ...(S.abiertas || []).map((x) => ({ ...x, abierta: x.t, viva: true }))];
   for (const o of ops) {
     ev.push({ k: 'b' + o.id + o.abierta, t: o.abierta, tag: ['buy', 'COMPRA'], n: o.nombre, rt: ['or', usd(o.invertido)], why: `los 8 agentes en verde · consenso ${nf(o.consenso ?? 0)}` });
     if (!o.viva) ev.push({ k: 's' + o.id + o.cerrada, t: o.cerrada, tag: o.resultado >= 0 ? ['sell', 'VENDE'] : ['stop', 'VENDE'], n: o.nombre, rt: [o.resultado >= 0 ? 'up' : 'dn', usd(o.resultado, true)], why: o.motivo });
@@ -554,20 +561,19 @@ async function cargar() {
   const min = Math.round((S.ahora - S.inicio) / 60000);
   $('since').textContent = `desde ${hm(S.inicio)} · ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min'}`;
   $('ttl').textContent = `Rueda · 10 agentes · ${S.ronda?.vigiladas ?? '–'} vigiladas · ${S.ronda?.n ?? 0} en juego`;
-  const hd = $('hold'); hd.className = 'r' + (S.abierta ? '' : ' no'); hd.textContent = S.pausado ? '● en pausa' : S.abierta ? '● 1 moneda comprada' : '● buscando';
+  const A = S.abiertas || [], hd = $('hold'); hd.className = 'r' + (A.length ? '' : ' no'); hd.textContent = S.pausado ? '● en pausa' : A.length ? `● ${A.length} de ${S.reglas.maxAbiertas} comprada${A.length > 1 ? 's' : ''}` : '● buscando';
   tween($('s1'), S.vistos, (x) => nf(x, 0)); tween($('s2'), S.cuenta?.revisadas ?? 0, (x) => nf(x, 0)); tween($('s3'), S.cuenta?.compradas ?? 0, (x) => nf(x, 0)); tween($('s4'), S.cuenta?.vetadas ?? 0, (x) => nf(x, 0));
-  const p = S.abierta;
-  if (p) {
-    const r = p.valor / p.invertido - 1, hacia = Math.max(0, Math.min(1, (p.valor - p.invertido * (1 - S.reglas.stop)) / (p.invertido * (S.reglas.stop + S.reglas.activa))));
-    $('pos').innerHTML = `<div class="pbox"><div class="lbl">Posición</div><div class="n">${av(p.nombre)}$${esc(p.nombre.toUpperCase())}</div>
-      <div class="kv"><span>invertido</span><b>${usd(p.invertido)}</b></div><div class="kv"><span>tamaño</span><b>${Math.round(S.reglas.parte * 100)} % del saldo</b></div>
-      <div class="kv"><span>ahora</span><b class="${r >= 0 ? 'up' : 'dn'}">${pct(r)}</b></div><div class="pb" title="Del stop (izquierda) a +${Math.round(S.reglas.activa * 100)} % (derecha)"><i style="width:${(hacia * 100).toFixed(1)}%"></i></div></div>`;
-  } else $('pos').innerHTML = '';
+  if (A.length) {
+    const fila = (p) => { const r = p.valor / p.invertido - 1, hacia = Math.max(0, Math.min(1, (p.valor - p.invertido * (1 - S.reglas.stop)) / (p.invertido * (S.reglas.stop + S.reglas.activa))));
+      return `<div class="pr"><div class="n">${av(p.nombre)}$${esc(p.nombre.toUpperCase())}<b class="${r >= 0 ? 'up' : 'dn'}">${pct(r)}</b></div>
+        <div class="kv"><span>pagaste ${usd(p.invertido)}</span><span>vale ${usd(p.valor)}</span></div><div class="pb" title="Del stop (izquierda) a +${Math.round(S.reglas.activa * 100)} % (derecha)"><i style="width:${(hacia * 100).toFixed(1)}%"></i></div></div>`; };
+    pon($('pos'), `<div class="pbox"><div class="lbl">${A.length > 1 ? 'Posiciones' : 'Posición'} · ${A.length} de ${S.reglas.maxAbiertas}</div>${A.map(fila).join('')}</div>`);
+  } else pon($('pos'), '');
   const best = C2.reduce((a, x) => Math.max(a, x.resultado), -Infinity);
   $('k1').textContent = C2.length ? Math.round((gan / C2.length) * 100) + ' %' : '–';
   $('k2').textContent = C2.length ? usd(best, true) : '–'; $('k2').className = best > 0 ? 'up' : best < 0 ? 'dn' : '';
   $('k3').textContent = nf(S.valor / S.reglas.capital) + '×';
-  $('rules').innerHTML = `consenso ≥ ${nf(S.reglas.consenso)}<br>tamaño ${Math.round(S.reglas.parte * 100)} % · stop −${Math.round(S.reglas.stop * 100)} %<br>cola ${Math.round(S.reglas.cola * 100)} % desde +${Math.round(S.reglas.activa * 100)} %`;
+  $('rules').innerHTML = `consenso ≥ ${nf(S.reglas.consenso)}<br>hasta ${S.reglas.maxAbiertas} a la vez · ${Math.round(S.reglas.parte * 100)} % cada una<br>stop −${Math.round(S.reglas.stop * 100)} %<br>cola ${Math.round(S.reglas.cola * 100)} % desde +${Math.round(S.reglas.activa * 100)} %`;
   grafico(S); registro(S);
   if (primera) tic();
 }
