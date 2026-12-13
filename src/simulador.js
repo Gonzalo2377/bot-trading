@@ -21,6 +21,7 @@ import { loadContext, downloadContext, contextLookup } from './contexto.js';
 import { keepAwake } from './despierto.js';
 import { jugarLiga, MONEDAS_LIGA } from './liga.js';
 import { avisar } from './avisos.js';
+import { sinCaidaLibre } from './regimen.js';
 
 const REPLAY = process.argv.includes('--repeticion');
 const CLOUD = process.argv.includes('--nube');
@@ -33,22 +34,23 @@ const WINDOW = 600; // velas que se usan para calcular indicadores en directo
 const BRAIN_FILE = path.join(ROOT, 'data', 'cerebro.json');
 const LIVE_FILE = path.join(ROOT, 'data', 'directo.json'); // dinero, operaciones e historial del modo en directo
 
-const strategy = make(S.strategy.family, S.strategy.params);
+const filtroCaida = (st) => (S.sinCaidaLibre ? sinCaidaLibre(st) : st);
+const strategy = filtroCaida(make(S.strategy.family, S.strategy.params));
 const LTF = S.strategy.timeframe || TF; // velas con las que se deciden las compras
 const SC = S.short?.enabled ? S.short : null;
-const shortStrategy = SC ? makeShort(SC.strategy.family, SC.strategy.params) : null;
+const shortStrategy = SC ? filtroCaida(makeShort(SC.strategy.family, SC.strategy.params)) : null;
 const days = (bars, tf) => Math.round((bars * TF_MS[tf]) / 864e5);
 const shortLabel = shortStrategy ? shortStrategy.label.replace('en 7 días', `en ${days(168, SC.timeframe)} días`) : null; // la comparación usa 168 velas
-const strategyInfo = { label: strategy.label, description: strategy.description, timeframe: LTF, highDays: days(S.strategy.params.n, LTF), rr: S.strategy.params.rr, short: shortStrategy ? { label: shortLabel, timeframe: SC.timeframe, gap: SC.strategy.params.gap, rr: SC.strategy.params.rr, weakDays: days(168, SC.timeframe), lowDays: days(24, SC.timeframe) } : null };
+const strategyInfo = { sinCaida: !!S.sinCaidaLibre, label: strategy.label, description: strategy.description, timeframe: LTF, highDays: days(S.strategy.params.n, LTF), rr: S.strategy.params.rr, short: shortStrategy ? { label: shortLabel, timeframe: SC.timeframe, gap: SC.strategy.params.gap, rr: SC.strategy.params.rr, weakDays: days(168, SC.timeframe), lowDays: days(24, SC.timeframe) } : null };
 
 // Radar para el panel: lo cerca que está cada mercado de dar una señal de compra o de venta (con la última vela larga cerrada)
 const radar = {};
 function radarUpdate(sym, li, lInd, si, sInd, into = radar) {
   const r = (into[sym] = { ...(into[sym] || {}) });
-  if (lInd && li >= 0) Object.assign(r, { hh: lInd.hh[li], ema200: lInd.ema200[li], lt: true });
+  if (lInd && li >= 0) Object.assign(r, { hh: lInd.hh[li], ema200: lInd.ema200[li], lt: true, ...(lInd.reg ? { caida: lInd.reg[li] === 'caida' } : {}) });
   if (sInd && si >= 0) {
     const rel = sInd.rel?.[si];
-    Object.assign(r, { ll: sInd.ll[si], btcDown: rel ? rel.btcDown : null, diff: rel ? rel.diff : null });
+    Object.assign(r, { ll: sInd.ll[si], btcDown: rel ? rel.btcDown : null, diff: rel ? rel.diff : null, ...(sInd.reg ? { caidaS: sInd.reg[si] === 'caida' } : {}) });
   }
 }
 const lastClosedStart = (tf, t) => Math.floor((t + TF_MS[TF]) / TF_MS[tf]) * TF_MS[tf] - TF_MS[tf];

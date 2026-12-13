@@ -517,6 +517,7 @@
     <div><dt>3:1</dt><dd>Si sale bien gana 3 veces lo que arriesga si sale mal.</dd></div>
     <div><dt>R</dt><dd>Lo que se arriesga en una operación. +1 R = ganar lo arriesgado; −1 R = perderlo.</dd></div>
     <div><dt>Tendencia alcista</dt><dd>El precio está por encima de su media de las últimas 200 velas.</dd></div>
+    <div><dt>Caída libre</dt><dd>La moneda está por debajo de su media de 200 velas y ha caído más de un 15 % en 7 días. Ahí el bot no abre nada nuevo.</dd></div>
     <div><dt>Miedo/codicia</dt><dd>Índice del ánimo del mercado cripto: 0 = pánico, 100 = euforia.</dd></div>
     <div><dt>VIX</dt><dd>Índice del miedo en la bolsa de EE. UU. Por encima de 22, la bolsa está nerviosa.</dd></div>
   </dl>
@@ -680,11 +681,13 @@ function marketView(s, sym) {
   if (p && r.hh != null) {
     const trend = p > r.ema200;
     v.buy.push({ ok: trend, t: 'Tendencia alcista', h: '' });
+    if (r.caida != null) v.buy.push({ ok: !r.caida, t: 'No está en caída libre', h: r.caida ? 'cae >15 % en 7 días' : '' });
     const toHigh = r.hh / p - 1;
     v.buy.push({ ok: toHigh <= 0, t: `Máximo de ${st.highDays} días`, h: toHigh <= 0 ? 'superado' : 'falta ' + pct(toHigh), dist: Math.max(0, toHigh) });
   }
   if (sh && p && r.ll != null) {
     v.sell.push({ ok: r.btcDown === true, t: 'Bitcoin bajista', h: '' });
+    if (r.caidaS != null) v.sell.push({ ok: !r.caidaS, t: 'No está en caída libre', h: r.caidaS ? 'ya se ha desplomado' : '' });
     const weak = gap === null || (r.diff != null && r.diff < -gap);
     v.weak = weak;
     if (gap !== null) v.sell.push({ ok: weak, t: `${Math.round(gap * 100)} % peor que BTC`, h: r.diff == null ? '' : 'va ' + pct(r.diff) });
@@ -1144,6 +1147,7 @@ function renderHow(s) {
       <li><b>Rompe su mínimo de ${sh.lowDays} días.</b> Gana si sigue cayendo (objetivo ${sh.rr} veces el riesgo).</li></ol></div>` : ''}
     <div class="card"><h4><span class="ic" style="background:var(--accent-soft);color:var(--accent)">${I(ICON.shield, 16)}</span>Cómo se protege</h4><ul>
       <li>Arriesga solo el <b>${risk} % del capital</b> por operación.</li>
+      ${st.sinCaida ? `<li><b>No abre nada</b> en una moneda en <b>caída libre</b>: por debajo de su media y más de un 15 % abajo en 7 días.</li>` : ""}
       <li>Como mucho <b>${r.maxOpen} compras${sh ? ` y ${r.maxOpenShort ?? r.maxOpen} ventas` : ''}</b> abiertas a la vez.</li>
       <li>Si el capital cae un <b>${Math.round((s.settings.killSwitchPct || 0.3) * 100)} %</b> desde su máximo, <b>se para</b>.</li>
       <li>Cuenta comisiones reales: <b>${(s.settings.feePct * 100).toLocaleString('es-ES')} %</b> por orden más <b>${(s.settings.slippagePct * 100).toLocaleString('es-ES')} %</b> de deslizamiento.</li></ul></div>`);

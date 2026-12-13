@@ -16,7 +16,7 @@ import { makeShort } from './ventas.js';
 import { PaperTrader } from './papertrader.js';
 import { makeStepper } from './cartera.js';
 import { loadContext, contextLookup } from './contexto.js';
-import { sma, ema, atr } from './indicators.js';
+import { regimenes, sinCaidaLibre } from './regimen.js';
 
 const S = config.simulator, H = TF_MS['1h'];
 const D = (s) => Date.parse(s + 'T00:00:00Z');
@@ -30,22 +30,6 @@ const long = make(S.strategy.family, S.strategy.params);
 const short = makeShort(S.short.strategy.family, S.short.strategy.params);
 const ambos = make('ruptura', { ...S.strategy.params, lados: 'ambos' });
 
-// Régimen de cada vela de 4 h
-function regimenes(c, u = {}) {
-  const U = { caida: -0.15, nerv: 1.5, conf: 3, ...u };
-  const cl = c.map((x) => x.c), e200 = ema(cl, 200), a = atr(c, 14), ap = a.map((x, i) => x / cl[i]), apm = sma(ap.map((x) => (Number.isFinite(x) ? x : 0)), 180);
-  const m20 = sma(cl, 20), sd = cl.map((_, i) => { if (i < 19) return NaN; let s = 0; for (let k = i - 19; k <= i; k++) s += (cl[k] - m20[i]) ** 2; return Math.sqrt(s / 20); });
-  const crudo = cl.map((x, i) => {
-    if (i < 200) return null;
-    if (x < e200[i] && x / cl[i - 42] - 1 < U.caida) return 'caida';
-    if (ap[i] > U.nerv * apm[i]) return 'nervioso';
-    let mov = 0; for (let k = i - 29; k <= i; k++) mov += Math.abs(cl[k] - cl[k - 1]);
-    return Math.abs(x - cl[i - 30]) / mov > 0.3 ? 'calma' : 'lado';
-  });
-  const reg = []; let cur = null;
-  for (let i = 0; i < cl.length; i++) { if (crudo[i] && crudo[i] !== cur && i >= U.conf - 1 && crudo.slice(i - U.conf + 1, i + 1).every((x) => x === crudo[i])) cur = crudo[i]; reg.push(cur ?? crudo[i]); }
-  return { reg, a, m20, sd, cl, e200 };
-}
 // Estrategia de 4 h mirada en velas de 1 h (solo da señal al cerrar cada vela de 4 h, como el bot de verdad)
 const cuatro = (st, envolver, u) => ({
   ...st,
@@ -112,6 +96,7 @@ const VECINOS = [
   ['Tu bot (lo de ahora)', [[long, igual], [short, igual]]],
   ['Filtro (caída −15 %, nervioso 1,5×, 3 velas)', [[long, filtro], [short, filtro]]],
   ['Solo no abrir en caída libre', [[long, soloCaida], [short, soloCaida]]],
+  ['El mismo filtro tal como lo usa el bot (src/regimen.js)', [[sinCaidaLibre(long), igual], [sinCaidaLibre(short), igual]]],
   ['Solo mitad de riesgo si está nervioso', [[long, soloNervioso], [short, soloNervioso]]],
   ['Filtro con caída −10 %', [[long, filtro], [short, filtro]], false, { caida: -0.1 }],
   ['Filtro con caída −20 %', [[long, filtro], [short, filtro]], false, { caida: -0.2 }],

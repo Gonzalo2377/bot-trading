@@ -69,6 +69,9 @@ export const config = {
     // Ventas en corto (ganar cuando el precio cae). Sale de node src/buscar_ventas.js y node src/combinar_ventas.js:
     // vende la moneda que va un 10 % peor que Bitcoin en 7 días cuando Bitcoin es bajista y la moneda rompe su mínimo de 4 días.
     short: { enabled: true, timeframe: '4h', strategy: { family: 'debil_vs_btc', params: { gap: 10, rr: 2 } } },
+    // No abre nada nuevo (ni compras ni cortos) en una moneda en caída libre: bajo su media de 200 velas de 4 h y más de un 15 % abajo en 7 días,
+    // confirmado 3 velas seguidas. node src/regimenes.js --vecinos: mejora los 3 periodos con las dos listas sin caer más, pero es frágil (con 10 % o 20 % no siempre)
+    sinCaidaLibre: true,
     // Comisiones realistas pagando a precio de mercado (por ejemplo Revolut X "taker" 0,09 %) + lo que se mueve el precio al ejecutar
     costs: { feePct: 0.0009, slippagePct: 0.0005 },
     riskPct: 0.005, // 0,5 % del capital por operación
