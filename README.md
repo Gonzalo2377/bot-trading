@@ -81,6 +81,7 @@ node src/oro_bot.js             # bot de oro: ~35 ideas (tendencia, calendario, 
 node src/oro_diario.js          # bot de oro que opera cada día (velas de 1 h): rupturas, VWAP, volumen, velas, noche... frente al azar
 node src/funding.js             # idea del artículo de X: el funding de los futuros en extremos (70 % para mirar, 30 % sin tocar, nota t > 3)
 node src/memecoins.js           # la estrategia del vídeo de Grok: memecoins graduadas de pump.fun, 10 % por compra, stop 8 %, deja correr desde +15 %
+node src/regimenes.js           # prompt «One-Person AI Hedge Fund»: 4 regímenes (calma, de lado, nervioso, caída libre) y su freno (--vecinos)
 ```
 
 ## Qué hay en cada archivo
