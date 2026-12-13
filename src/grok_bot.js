@@ -17,7 +17,7 @@ import { ROOT } from './candles.js';
 const API = 'https://api.geckoterminal.com/api/v2/networks/solana';
 const DIR = path.join(ROOT, 'data', 'grok'), FILE = path.join(DIR, 'estado.json');
 const PORT = Number(process.env.PORT) || 8790;
-const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01, vendenMin: 0.1 };
+const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01, vendenMin: 0.1, autoMax: 0.5, paresMax: 0.8 };
 const AGENTES = {
   scout: 'Mira las monedas nuevas de Solana',
   filter: `Deja pasar las que mueven ≥ ${(REGLAS.volMin / 1000).toFixed(0)}.000 $ en 1 h`,
@@ -100,6 +100,25 @@ async function rugcheck(token) {
   } catch { return null; }
 }
 
+// Volumen falso: en sus últimas ~300 operaciones, cuánto dinero son una compra y una venta de casi la misma cantidad (±2 %)
+// en menos de 5 segundos, y cuánto de eso lo hace la misma cartera consigo misma. Las monedas con movimiento real dan 0-10 %;
+// las trampas que hemos visto, 77-100 %. Devuelve null si no hay datos.
+async function autocompra(pool) {
+  const j = await pedir(`${API}/pools/${pool}/trades`); if (!j?.data) return null;
+  const T = j.data.map(({ attributes: a }) => ({ t: Date.parse(a.block_timestamp), k: a.kind, v: +a.volume_in_usd, w: a.tx_from_address })).filter((x) => x.v > 1).sort((a, b) => a.t - b.t);
+  if (T.length < 50) return null;
+  const usado = new Set(); let tot = 0, par = 0, mismo = 0;
+  for (const x of T) tot += x.v;
+  for (let i = 0; i < T.length; i++) {
+    if (usado.has(i)) continue;
+    for (let k = i + 1; k < T.length && T[k].t - T[i].t <= 5000; k++) {
+      if (usado.has(k) || T[k].k === T[i].k || Math.abs(T[k].v - T[i].v) > 0.02 * Math.max(T[i].v, T[k].v)) continue;
+      usado.add(i); usado.add(k); par += T[i].v + T[k].v; if (T[i].w === T[k].w) mismo += T[i].v + T[k].v; break;
+    }
+  }
+  return { pares: par / tot, mismo: mismo / tot };
+}
+
 // Deslizamiento en un mercado tipo Uniswap: cuanto más grande es la compra frente al dinero del mercado, peor precio
 const desliz = (inv, liq) => REGLAS.deslizBase + inv / Math.max(liq / 2, 1);
 
@@ -155,6 +174,11 @@ async function cadena() {
     elegida = false;
     // Trampa: muchos compran y casi nadie consigue vender (suele ser una moneda que solo deja comprar)
     if (c.compran >= 50 && c.venden < c.compran * REGLAS.vendenMin) { decir('risk', `Veto la compra de ${c.nombre}: en la última hora han comprado ${c.compran} personas y solo han vendido ${c.venden}. Casi nadie consigue vender: suele ser una trampa.`, 'mal'); continue; }
+    // Volumen falso: las mismas carteras comprándose y vendiéndose a sí mismas para salir arriba en la lista
+    const ac = await autocompra(c.pool);
+    if (ac && (ac.mismo >= REGLAS.autoMax || ac.pares >= REGLAS.paresMax)) { decir('risk', ac.mismo >= REGLAS.autoMax
+      ? `Veto la compra de ${c.nombre}: el ${Math.round(ac.mismo * 100)} % de lo que mueve son las mismas carteras comprándose y vendiéndose a sí mismas. Su volumen es falso.`
+      : `Veto la compra de ${c.nombre}: el ${Math.round(ac.pares * 100)} % de lo que mueve son compras y ventas idénticas en el mismo instante. Su volumen es falso.`, 'mal'); continue; }
     // El dinero que hay de verdad en la moneda sumando todos sus mercados: los datos de un mercado pueden estar viejos
     // (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
     const tk = await pedir(`${API}/tokens/multi/${c.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
