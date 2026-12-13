@@ -61,6 +61,29 @@ const cobrable = (v, liq) => { const q = Math.max(liq, 0) / 2; return q > 0 ? (q
 const valor = () => E.cash + Object.values(E.abiertas).reduce((a, p) => a + cobrable(p.qty * p.ultimo, p.liq ?? 1e12), 0);
 const VIGILA = 45 * 60000; // cuánto tiempo se vigila cada moneda nueva
 const RUG = 1000; // si a una moneda le quedan menos de 1.000 $ dentro, se han llevado el dinero
+// Un precio que se multiplica por más de 10 en 20 segundos no es creíble: suele ser una trampa que infla su precio sin que nadie pueda vender.
+// Al arrancar se arreglan las operaciones que se lo creyeron: su pico falso sale del gráfico, y lo cobrado se recalcula con el último precio bueno.
+const SALTO = 10;
+for (const op of [...E.cerradas].reverse()) {
+  const k = (op.hist || []).findIndex(([, x], i, a) => i > 0 && x > a[i - 1][1] * SALTO); if (k < 0) continue;
+  const bueno = op.hist[k - 1][1], desde = op.hist[k][0], malo = op.salida, antes = op.recibido;
+  const compra = E.mensajes.find((m) => m.agente === 'executor' && Math.abs(m.t - op.abierta) < 2000 && m.texto.includes(op.nombre))?.texto.match(/comisión ([\d.]+) \$, deslizamiento ([\d.]+) \$/);
+  const qty = (op.invertido - (compra ? +compra[1] + +compra[2] : op.invertido * 0.0065)) / op.entrada; // lo que compró de verdad
+  const previo = E.curva.filter(([t]) => t < desde).at(-1)?.[1];
+  if (previo != null) for (const c of E.curva) if (c[0] >= desde && c[0] < op.cerrada) c[1] = previo;
+  const liq = +op.motivo.match(/le quedan ([\d.]+) \$/)?.[1], v = qty * bueno;
+  const bruto = Number.isFinite(liq) ? cobrable(v, liq) * (1 - REGLAS.deslizBase) : v * (1 - REGLAS.deslizBase), neto = Math.max(0, bruto - Math.min(bruto, bruto * REGLAS.comision + REGLAS.gas));
+  const dif = neto - antes; E.cash += dif; for (const c of E.curva) if (c[0] >= op.cerrada) c[1] += dif;
+  E.deslizamiento = Math.max(0, E.deslizamiento - ((qty * malo - antes) - (v - neto)));
+  op.recibido = neto; op.resultado = neto - op.invertido; op.salida = bueno;
+  op.hist = op.hist.slice(0, k).concat([[op.cerrada, bueno]]); op.pico = Math.max(...op.hist.map(([, x]) => x));
+  const pc = ((op.resultado / op.invertido) * 100).toFixed(1), s = op.resultado >= 0 ? '+' : '';
+  if (op.pico < op.entrada * 1.15) E.mensajes = E.mensajes.filter((m) => !(m.agente === 'risk' && m.t >= desde && m.t < op.cerrada && m.texto.startsWith(op.nombre + ' ya va +15 %')));
+  for (const m of E.mensajes) if (Math.abs(m.t - op.cerrada) < 2000 && m.texto.includes(op.nombre)) {
+    if (m.agente === 'risk') m.texto = `${op.nombre}: ${op.motivo}. Vendo a ${bueno.toPrecision(4)} $ y por falta de dinero dentro solo cobro ${usd(neto)} (${s}${pc} %).`;
+    if (m.agente === 'logger') m.texto = `Apunto la venta de ${op.nombre}: ${s}${usd(op.resultado)} tras comisiones y deslizamiento.`;
+  }
+}
 // Deslizamiento en un mercado tipo Uniswap: cuanto más grande es la compra frente al dinero del mercado, peor precio
 const desliz = (inv, liq) => REGLAS.deslizBase + inv / Math.max(liq / 2, 1);
 
@@ -139,8 +162,11 @@ async function vigilar() {
       const a = x.attributes, p = E.abiertas[a.address]; if (!p) continue;
       const precio = +(tipo === 'tokens' ? a.price_usd : a.base_token_price_usd); if (!(precio > 0)) continue;
       const liq = +(tipo === 'tokens' ? a.total_reserve_in_usd : a.reserve_in_usd);
-      p.ultimo = precio; if (Number.isFinite(liq)) p.liq = liq;
-      if (p.liq < RUG) { vender(p, precio, `se han llevado el dinero de la moneda (le quedan ${usd(p.liq)} dentro): era una trampa`); continue; }
+      if (Number.isFinite(liq)) p.liq = liq;
+      const salto = p.ultimo > 0 && precio > p.ultimo * SALTO; // no me lo creo: sigo con el último precio bueno
+      if (p.liq < RUG) { vender(p, salto ? p.ultimo : precio, `se han llevado el dinero de la moneda (le quedan ${usd(p.liq)} dentro): era una trampa`); continue; }
+      if (salto) { if (!p.avisoSalto) { p.avisoSalto = true; decir('risk', `${p.nombre}: dice que vale ${(precio / p.ultimo).toFixed(0)} veces más en 20 s. No me lo creo: suele ser una trampa. Sigo con el precio de antes.`, 'mal'); } continue; }
+      p.ultimo = precio;
       (p.hist ||= [[p.t, p.entrada]]).push([Date.now(), precio]); if (p.hist.length > 270) p.hist.splice(1, 1); // 90 min de precios para su minigráfico
       const activa = p.pico >= p.entrada * (1 + REGLAS.activa);
       if (!activa && precio <= p.entrada * (1 - REGLAS.stop)) vender(p, precio, 'cae un 8 %');
