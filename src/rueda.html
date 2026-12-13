@@ -379,8 +379,8 @@ function veredicto(d, e) {
   const [cls, txt] = { compra: ['', 'COMPRAR'], compro: ['hold', 'YA COMPRADA'], veto: ['no', 'VETADA'], poco: ['low', 'ESPERAR'], hold: ['hold', 'EN CARTERA'], pausa: ['wait', 'EN PAUSA'], repaso: ['wait', 'REPASO'] }[d] || ['wait', e ? 'REVISANDO' : 'BUSCANDO'];
   if (vdLast !== cls + txt) { b.className = 'vd ' + cls; b.textContent = txt; if (cls !== 'wait') { b.classList.remove('go'); b.offsetWidth; b.classList.add('go'); } vdLast = cls + txt; }
   const A = S?.abiertas || [], x = e || (A.length === 1 ? { nombre: A[0].nombre } : null);
-  if (!e && A.length > 1) { $('vc').innerHTML = `<div><div>${A.length} monedas compradas</div><div class="why">Jupiter les pone precio cada 10 s</div></div>`; return; }
-  const why = !e ? 'comprada · Jupiter le pone precio cada 10 s' : d === 'veto' ? (e.votos?.[e.vetos[0]]?.txt || '') : d === 'repaso' ? `así la revisaron a las ${hm(e.t)}` : d === 'compro' ? `la compró a las ${hm(e.t)} · ${vendida(e).replace(/^L/, 'l').replace(/^S/, 's')}` : d === 'compra' ? `nadie la veta · consenso ${nf(e.consenso)}` : d === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : 'los agentes la están revisando';
+  if (!e && A.length > 1) { $('vc').innerHTML = `<div><div>${A.length} monedas compradas</div><div class="why">Jupiter les pone precio cada ${S.reglas.mira} s</div></div>`; return; }
+  const why = !e ? `comprada · Jupiter le pone precio cada ${S.reglas.mira} s` : d === 'veto' ? (e.votos?.[e.vetos[0]]?.txt || '') : d === 'repaso' ? `así la revisaron a las ${hm(e.t)}` : d === 'compro' ? `la compró a las ${hm(e.t)} · ${vendida(e).replace(/^L/, 'l').replace(/^S/, 's')}` : d === 'compra' ? `nadie la veta · consenso ${nf(e.consenso)}` : d === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : 'los agentes la están revisando';
   $('vc').innerHTML = x ? `${av(x.nombre)}<div><div>$${esc(x.nombre.toUpperCase())}</div><div class="why">${esc(why)}</div></div>` : '';
 }
 
@@ -451,7 +451,7 @@ function grafico(S) {
   // Cabecera del gráfico
   const h = $('chh');
   if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span>`);
-  else if (p) pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada 10 s</span><span class="tag">● COMPRADA AHORA</span>`);
+  else if (p) pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada ${S.reglas.mira} s</span><span class="tag">● COMPRADA AHORA</span>`);
   else pon(h, `${av(o.nombre)}<h3>$${esc(o.nombre.toUpperCase())}</h3><span class="m">de ${hms(o.abierta)} a ${hms(o.cerrada)} · ${dura(o.cerrada - o.abierta)}</span><span class="tag off">VENDIDA · <b class="${o.resultado >= 0 ? 'up' : 'dn'}">${usd(o.resultado, true)}</b></span>`);
   // Botones: saldo, la comprada y las operaciones cerradas
   const chip = (k, a, b, c = '') => `<button class="op${k === modo ? ' on' : ''}" data-k="${esc(k)}"><span>${a}</span><b class="${c}">${b}</b></button>`;

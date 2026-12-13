@@ -17,7 +17,7 @@
 //   VOLUMEN    veta si el volumen es falso (las mismas carteras comprándose a sí mismas) o casi nadie consigue vender
 //   IMPULSO    veta si se está desplomando o si la subida es absurda
 //   EJECUTOR   compra solo si nadie veta y el consenso es de 0,80 o más; una moneda cada vez; stop −12 %;
-//              desde +15 % vende si cae un 10 % desde lo más alto; cada 10 s vende al momento si el creador o la mayor cartera venden
+//              desde +15 % vende si cae un 10 % desde lo más alto; cada 5 s vende al momento si el creador o la mayor cartera venden
 //   node src/rueda_bot.js      →  http://localhost:8791
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -30,7 +30,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 10, descanso: 10,
+  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
@@ -277,7 +277,7 @@ function cerrar(p, recibido, motivo, castigo) {
   decir('executor', `Vendo ${p.nombre}: ${motivo}. Recibo ${usd(recibido)} (${op.resultado >= 0 ? '+' : ''}${usd(op.resultado)}, ${pc(op.resultado / p.invertido, 1)}).${castigo === 'negra' ? ' No la vuelvo a mirar.' : ` La vuelvo a revisar en ${REGLAS.espera} min.`}`, op.resultado >= 0 ? 'bien' : 'mal');
 }
 
-// ---------- Cada 10 s: la moneda comprada, con su precio de venta real ----------
+// ---------- Cada 5 s: las monedas compradas, con su precio de venta real ----------
 const sigue = (p) => E.abiertas.includes(p);
 async function vigila1(p) {
   const sol = await precioSol(), q = sol ? await cotiza(p.id, SOL, p.qty) : null;
@@ -286,7 +286,7 @@ async function vigila1(p) {
   } else if (q) {
     p.sinRuta = 0;
     const v = (q.out / 1e9) * sol - REGLAS.gas;
-    if (v > p.valor * 10) decir('executor', `${p.nombre}: dice valer ${Math.round(v / p.valor)} veces más en 10 s. No me lo creo; sigo con el valor de antes.`, 'mal');
+    if (v > p.valor * 10) decir('executor', `${p.nombre}: dice valer ${Math.round(v / p.valor)} veces más en ${REGLAS.mira} s. No me lo creo; sigo con el valor de antes.`, 'mal');
     else { p.valor = v; p.hist.push([Date.now(), v]); if (p.hist.length > 400) p.hist.splice(1, 1); }
   }
   if (sigue(p)) {
