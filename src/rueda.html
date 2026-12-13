@@ -146,11 +146,11 @@
 <body>
 <header><div class="bar">
   <div class="logo" aria-hidden="true"><i></i></div>
-  <div class="ttl"><b>Rueda de 10 agentes · memecoins</b><span>200 $ ficticios · datos reales de GeckoTerminal, RugCheck, Jupiter y Solana · sin cartera</span></div>
+  <div class="ttl"><b>Rueda de 10 agentes · memecoins</b><span>200 $ ficticios · datos reales de GeckoTerminal, DexScreener, RugCheck, Jupiter y Solana · sin cartera</span></div>
   <span class="pill" id="st">Conectando…</span>
   <span class="sp"></span>
-  <span class="chip" title="El Scout trae monedas nuevas a la rueda cada 90 segundos"><svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="r1" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Rueda <b id="c1" class="num">–</b></span>
-  <span class="chip c2" title="El Ejecutor pide a Jupiter el precio de venta real cada 20 segundos"><svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="r2" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Precio <b id="c2" class="num">–</b></span>
+  <span class="chip" id="t1" title="El Scout trae monedas nuevas a la rueda cada 30 segundos"><svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="r1" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Rueda <b id="c1" class="num">–</b></span>
+  <span class="chip c2" id="t2" title="El Ejecutor pide a Jupiter el precio de venta real cada 10 segundos"><svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="r2" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Precio <b id="c2" class="num">–</b></span>
   <button class="btn ico" id="tema" aria-label="Cambiar tema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
   <button class="btn" id="pausa"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Pausar</span></button>
   <button class="btn red" id="reset" aria-label="Empezar de nuevo" title="Empezar de nuevo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Empezar de nuevo</span></button>
@@ -174,7 +174,7 @@
       <div class="chart" id="chart"></div>
     </section>
     <section class="card fun">
-      <div class="h"><h3>De todas las monedas, a la compra</h3></div>
+      <div class="h"><h3>De todas las monedas, a la compra</h3><span class="sub" id="vel"></span></div>
       <div class="steps3">
         <div class="st"><div class="v num" id="f1">–</div><div class="k">monedas nuevas vistas</div></div>
         <div class="st"><div class="v num" id="f2">–</div><div class="k">han pasado por la rueda</div></div>
@@ -357,7 +357,7 @@ const NOMBRE = (S, k) => S.descripcion[k][0];
 function listas(S) {
   const ev = S.evaluadas;
   $('evs').textContent = ev.length ? `${ev.filter((x) => x.decision === 'veto').length} vetadas de ${ev.length}` : '';
-  if (!ev.length) $('evl').innerHTML = '<div class="empty"><b>Aún ninguna</b>El Scout trae monedas a la rueda cada 90 segundos.</div>';
+  if (!ev.length) $('evl').innerHTML = '<div class="empty"><b>Aún ninguna</b>El Scout trae monedas a la rueda cada ${S.reglas.vuelta} segundos.</div>';
   else { if ($('evl').querySelector('.empty')) $('evl').innerHTML = ''; sync($('evl'), ev, (x) => x.id + x.t, (x) => `<div class="row"><span class="tm num">${hm(x.t)}</span><div><div class="nm">${esc(x.nombre)}</div><div class="ds num">consenso ${nf(x.consenso)} · ${nf(x.vol / 1000, 0)}k $ en 1 h</div></div>
     <div class="tags">${x.decision === 'compra' ? '<span class="tag g">Comprada</span>' : x.decision === 'poco' ? '<span class="tag w">Consenso bajo</span>' : x.vetos.slice(0, 3).map((k) => `<span class="tag">${esc(NOMBRE(S, k))}</span>`).join('') + (x.vetos.length > 3 ? `<span class="tag">+${x.vetos.length - 3}</span>` : '')}</div></div>`); }
   const C = L.cerradas;
@@ -397,6 +397,7 @@ async function tick() {
   tween($('cerr'), S.cerrado, (x) => usd(x, true)); $('cerr').className = 'v num ' + tone(S.cerrado);
   const min = Math.round((S.ahora - S.inicio) / 60000);
   $('desde').textContent = `· desde ${hm(S.inicio)} · lleva ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min'}`;
+  $('vel').textContent = S.ultimaVuelta ? `última vuelta en ${nf(S.ultimaVuelta / 1000, 1)} s` : '';
   document.title = `${nf(S.valor)} $ · Rueda de 10 agentes`;
   S._d = Date.now() - S.ahora;
   window.__S = S;
@@ -405,7 +406,7 @@ async function tick() {
 // Cuentas atrás de la rueda y del precio
 setInterval(() => {
   const S = window.__S; if (!S) return; const now = Date.now() - S._d;
-  for (const [r, c, t, per] of [['r1', 'c1', S.prox.scan, 90000], ['r2', 'c2', S.prox.risk, 20000]]) {
+  for (const [r, c, t, per] of [['r1', 'c1', S.prox.scan, S.reglas.vuelta * 1000], ['r2', 'c2', S.prox.risk, S.reglas.mira * 1000]]) {
     const left = t ? Math.max(0, t - now) : 0, busy = r === 'r1' && S.fase === 'cadena';
     $(c).textContent = busy ? 'ahora' : left ? Math.ceil(left / 1000) + ' s' : '…';
     $(r).style.strokeDashoffset = busy ? 0 : 50.3 * (left / per);

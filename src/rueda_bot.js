@@ -1,12 +1,13 @@
 // LA RUEDA DE 10 AGENTES: un bot de memecoins de Solana en local y con DINERO FICTICIO, inspirado en un tuit
 // («10 agentes en una rueda, cada uno con un trabajo; 8 pueden vetar una moneda ellos solos»).
 // Solo lee datos públicos y gratis; no hay cartera, ni claves, ni órdenes:
-//   GeckoTerminal  monedas nuevas, volumen y últimas operaciones
+//   GeckoTerminal  monedas nuevas y últimas operaciones
+//   DexScreener    volumen, dinero dentro y compras y ventas de cada moneda
 //   RugCheck       quién la creó, quién tiene las monedas y si pueden sacar el dinero
 //   Jupiter        el precio real al que se compraría y se vendería (si no hay a quién venderla, lo dice)
 //   Solana         cuántas monedas le quedan al creador y a la mayor cartera, para vender si empiezan a vender
 // Los agentes:
-//   SCOUT      mira las monedas nuevas de Solana y pasa a la rueda las que mueven dinero de verdad
+//   SCOUT      cada 30 s mira las monedas nuevas de Solana (datos de DexScreener) y pasa a la rueda las que mueven dinero de verdad
 //   MINT       veta si el creador puede fabricar más monedas o congelar las de los demás
 //   LIQUIDEZ   veta si el creador puede sacar el dinero del mercado (debe estar bloqueado o quemado)
 //   CREADOR    veta si el creador guarda muchas monedas o tiene estafas anteriores; con la moneda comprada, vigila si vende
@@ -16,7 +17,7 @@
 //   VOLUMEN    veta si el volumen es falso (las mismas carteras comprándose a sí mismas) o casi nadie consigue vender
 //   IMPULSO    veta si se está desplomando o si la subida es absurda
 //   EJECUTOR   compra solo si nadie veta y el consenso es de 0,80 o más; una moneda cada vez; stop −12 %;
-//              desde +15 % vende si cae un 10 % desde lo más alto; vende al momento si el creador o la mayor cartera venden
+//              desde +15 % vende si cae un 10 % desde lo más alto; cada 10 s vende al momento si el creador o la mayor cartera venden
 //   node src/rueda_bot.js      →  http://localhost:8791
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -29,7 +30,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.15, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 3,
+  idaVuelta: 0.15, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 10, descanso: 10,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
@@ -47,12 +48,12 @@ const VETAN = Object.keys(AGENTES).filter((k) => AGENTES[k][2]);
 
 const nuevo = () => ({
   inicio: Date.now(), cash: REGLAS.capital, abierta: null, cerradas: [], curva: [[Date.now(), REGLAS.capital]], mensajes: [],
-  vistos: {}, rechazos: {}, evaluadas: [], espera: {}, negra: {}, watch: {}, pausado: false, rueda: null, costes: 0,
+  vistos: {}, rechazos: {}, reintentos: {}, evaluadas: [], espera: {}, negra: {}, watch: {}, pausado: false, rueda: null, costes: 0,
   agentes: Object.fromEntries(Object.keys(AGENTES).map((k) => [k, { t: 0, txt: 'Esperando…' }])),
 });
 let E;
 try { E = JSON.parse(await fs.readFile(FILE, 'utf8')); } catch { E = nuevo(); }
-E.nmsg ||= 0; E.prox = { scan: 0, risk: 0 }; E.fase = '';
+E.nmsg ||= 0; E.prox = { scan: 0, risk: 0 }; E.fase = ''; E.reintentos ||= {};
 const limpia = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 // Al arrancar sin nada que vigilar, aprovecha las monedas que ya vigila el bot del vídeo (si lo tienes): así no espera 45 min
 if (!Object.keys(E.watch || {}).length) try {
@@ -73,15 +74,16 @@ function decir(agente, texto, tipo = '') {
 const valor = () => E.cash + (E.abierta ? E.abierta.valor : 0);
 
 // ---------- Fuentes de datos ----------
-async function gt(url) { // GeckoTerminal: unas 30 consultas por minuto; si se pasa, espera
-  for (let k = 0; k < 3; k++) {
-    try {
-      const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
-      if (r.ok) return await r.json();
-      if (r.status === 429) { await espera(20000); continue; }
-      return null;
-    } catch { await espera(3000); }
-  }
+// GeckoTerminal deja unas 30 consultas por minuto (compartidas con el bot del vídeo). Si dice «espera», no se espera:
+// se sigue con lo que ya hay y se vuelve a intentar en la siguiente vuelta
+let gtLibre = 0;
+async function gt(url) {
+  if (Date.now() < gtLibre) return null;
+  try {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+    if (r.ok) return await r.json();
+    if (r.status === 429) gtLibre = Date.now() + 15000;
+  } catch {}
   return null;
 }
 async function json(url, opts = {}) {
@@ -107,8 +109,13 @@ async function saldo(owner, mint) { // monedas que tiene una cartera (en unidade
   return j.result.value.reduce((a, v) => a + Number(v.account.data.parsed.info.tokenAmount.amount), 0);
 }
 // Volumen falso: en sus últimas ~300 operaciones, cuánto son una compra y una venta de casi la misma cantidad en menos de 5 s
+const opsCache = {};
 async function autocompra(pool) {
+  const ca = opsCache[pool]; if (ca && Date.now() - ca.t < 180000) return ca.r;
   const j = await gt(`${GT}/pools/${pool}/trades`); if (!j?.data) return null;
+  const r = medirOps(j); opsCache[pool] = { t: Date.now(), r }; return r;
+}
+function medirOps(j) {
   const T = j.data.map(({ attributes: a }) => ({ t: Date.parse(a.block_timestamp), k: a.kind, v: +a.volume_in_usd, w: a.tx_from_address })).filter((x) => x.v > 1).sort((a, b) => a.t - b.t);
   if (T.length < 50) return null;
   const usado = new Set(); let tot = 0, par = 0, mismo = 0;
@@ -127,7 +134,14 @@ async function autocompra(pool) {
 async function evaluar(c, inv) {
   const R = E.rueda = { id: c.id, pool: c.pool, nombre: c.nombre, t: Date.now(), fase: 'impulso', votos: {}, consenso: null, decision: null };
   const votar = (k, ok, nota, txt) => { R.votos[k] = { ok, nota: +clamp(nota).toFixed(2), txt }; };
-  const paso = async (k) => { R.fase = k; await espera(350); };
+  const paso = async (k) => { R.fase = k; await espera(150); };
+  // Todos los datos a la vez: operaciones (GeckoTerminal), informe (RugCheck) y prueba de venta (Jupiter); luego vota cada agente
+  const sol = await precioSol();
+  const [ac, { j: rc }, ida] = await Promise.all([autocompra(c.pool), json(`https://api.rugcheck.xyz/v1/tokens/${c.id}/report`), sol ? cotiza(SOL, c.id, (inv / sol) * 1e9) : null]);
+  const falta = [!ac && 'sus operaciones', !rc?.token && 'el informe de RugCheck'].filter(Boolean);
+  // Sin sus operaciones (GeckoTerminal saturado) se reintenta siempre; si RugCheck no la puede revisar, tras 3 intentos cuenta como veto
+  if (!ac || (!rc?.token && (E.reintentos[c.id] = (E.reintentos[c.id] || 0) + 1) <= 3)) { R.decision = 'reintento'; R.falta = falta; E.rueda = null; return R; }
+  const vuelta = ida?.out ? await cotiza(c.id, SOL, ida.out) : null;
 
   // IMPULSO: con los datos que ya trae el Scout
   await paso('impulso');
@@ -137,19 +151,18 @@ async function evaluar(c, inv) {
 
   // VOLUMEN: falso si las mismas carteras se compran a sí mismas; trampa si casi nadie consigue vender
   await paso('volumen');
-  const ac = await autocompra(c.pool), vend = c.compran ? c.venden / c.compran : 1;
+  const vend = c.compran ? c.venden / c.compran : 1;
   if (!ac) votar('volumen', false, 0, 'No he podido ver sus operaciones.');
   else {
     const malo = ac.mismo >= 0.5 ? `el ${Math.round(ac.mismo * 100)} % son las mismas carteras comprándose a sí mismas`
       : ac.pares >= 0.8 ? `el ${Math.round(ac.pares * 100)} % son compras y ventas idénticas al mismo tiempo`
-      : c.compran >= 50 && vend < 0.1 ? `han comprado ${c.compran} y solo han vendido ${c.venden}` : '';
+      : c.compran >= 50 && vend < 0.1 ? `en 1 h ha habido ${c.compran} compras y solo ${c.venden} ventas` : '';
     votar('volumen', !malo, 1 - ac.pares * 0.6 - ac.mismo * 0.4 - (vend < 0.3 ? (0.3 - vend) : 0),
-      malo ? `Volumen falso: ${malo}.` : `${Math.round(ac.pares * 100)} % de operaciones gemelas; venden ${Math.round(vend * 100)} de cada 100 compradores.`);
+      malo ? `Volumen falso: ${malo}.` : `${Math.round(ac.pares * 100)} % de operaciones gemelas; ${Math.round(vend * 100)} ventas por cada 100 compras.`);
   }
 
   // RugCheck: un informe para Mint, Liquidez, Creador, Dueños e Insiders
   await paso('mint');
-  const { j: rc } = await json(`https://api.rugcheck.xyz/v1/tokens/${c.id}/report`);
   if (!rc?.token) for (const k of ['mint', 'lp', 'dev', 'holders', 'insiders']) votar(k, false, 0, 'RugCheck no ha podido revisarla.');
   else {
     const supply = Number(rc.token.supply) || 1, known = rc.knownAccounts || {};
@@ -180,8 +193,6 @@ async function evaluar(c, inv) {
 
   // PRUEBA DE VENTA: comprar y vender al momento con Jupiter
   await paso('venta');
-  const sol = await precioSol(), ida = sol ? await cotiza(SOL, c.id, (inv / sol) * 1e9) : null;
-  const vuelta = ida?.out ? await cotiza(c.id, SOL, ida.out) : null;
   if (!ida || ida.sinRuta || !vuelta || vuelta.sinRuta) votar('venta', false, 0, ida?.sinRuta || vuelta?.sinRuta ? 'Jupiter no encuentra a quién vendérsela.' : 'Jupiter no responde.');
   else {
     const back = (vuelta.out / 1e9) * sol - 2 * REGLAS.gas, perd = 1 - back / inv;
@@ -201,38 +212,38 @@ async function evaluar(c, inv) {
   return R;
 }
 
-// ---------- Cada vuelta (90 s): Scout → rueda → Ejecutor ----------
+// ---------- Cada vuelta (30 s): Scout → rueda → Ejecutor ----------
 async function cadena() {
   if (E.pausado) return;
   const j = await gt(`${GT}/new_pools?page=1`);
-  if (!j) return decir('scout', 'GeckoTerminal no responde; lo intento en la siguiente vuelta.', 'mal');
   let nuevas = 0;
-  for (const x of j.data) {
+  for (const x of j?.data || []) {
     const a = x.attributes;
     if (!E.watch[a.address]) nuevas++;
     E.watch[a.address] = { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), nombre: limpia(a.name.replace(/ \/ .*$/, '')), creada: Date.parse(a.pool_created_at) };
   }
   for (const [k, w] of Object.entries(E.watch)) if (Date.now() - w.creada > REGLAS.vigila * 60000) delete E.watch[k];
   const ids = Object.keys(E.watch).slice(-300), pools = [];
-  for (let k = 0; k < ids.length; k += 30) {
-    await espera(2500);
-    const r = await gt(`${GT}/pools/multi/${ids.slice(k, k + 30).join(',')}`);
-    for (const x of r?.data || []) {
-      const a = x.attributes, w = E.watch[a.address]; if (!w) continue;
-      E.vistos[a.address] = 1;
-      pools.push({ id: w.token, pool: a.address, nombre: w.nombre, vol: +a.volume_usd.h1, liq: +a.reserve_in_usd, cambio: +a.price_change_percentage.h1 || 0, compran: +a.transactions?.h1?.buyers || 0, venden: +a.transactions?.h1?.sellers || 0 });
-    }
+  // DexScreener: los datos de todas a la vez (deja ~300 consultas por minuto, frente a ~30 de GeckoTerminal) y su dinero dentro es más fiable
+  const lotes = []; for (let k = 0; k < ids.length; k += 30) lotes.push(ids.slice(k, k + 30));
+  const rs = await Promise.all(lotes.map((l) => json(`https://api.dexscreener.com/latest/dex/pairs/solana/${l.join(',')}`)));
+  for (const { j: r } of rs) for (const x of r?.pairs || []) {
+    const w = E.watch[x.pairAddress]; if (!w) continue;
+    E.vistos[x.pairAddress] = 1;
+    pools.push({ id: w.token, pool: x.pairAddress, dex: x.dexId, nombre: w.nombre, vol: +x.volume?.h1 || 0, liq: x.liquidity?.usd, cambio: +x.priceChange?.h1 || 0, compran: +x.txns?.h1?.buys || 0, venden: +x.txns?.h1?.sells || 0 });
   }
-  if (!pools.length) return decir('scout', 'GeckoTerminal no responde; lo intento en la siguiente vuelta.', 'mal');
+  if (!pools.length) return decir('scout', 'DexScreener no responde; lo intento en la siguiente vuelta.', 'mal');
   const ahora = Date.now();
-  const cand = pools.filter((p) => p.vol >= REGLAS.volMin && p.liq >= REGLAS.liqMin && !E.negra[p.id] && !(E.espera[p.id] > ahora) && p.id !== E.abierta?.id)
+  const cand = pools.filter((p) => p.vol >= REGLAS.volMin && (p.liq >= REGLAS.liqMin || (p.liq == null && p.dex === 'pumpfun')) && !E.negra[p.id] && !(E.espera[p.id] > ahora) && p.id !== E.abierta?.id)
     .sort((a, b) => b.vol - a.vol).filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i);
-  decir('scout', `${nuevas} monedas nuevas desde la última vuelta. Vigilo ${pools.length} creadas en los últimos ${REGLAS.vigila} min; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
+  decir('scout', `${j ? `${nuevas} monedas nuevas desde la última vuelta.` : 'GeckoTerminal está saturado: sigo con las que ya tenía.'} Vigilo ${pools.length} creadas en los últimos ${REGLAS.vigila} min; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
   if (E.abierta) return decir('executor', `Ya tengo ${E.abierta.nombre}: una moneda cada vez. Solo la vigilo.`);
   if (!cand.length) return;
   for (const c of cand.slice(0, REGLAS.porVuelta)) {
     const inv = Math.min(E.cash, valor() * REGLAS.parte);
     const R = await evaluar(c, inv);
+    if (R.decision === 'reintento') { decir('scout', `${c.nombre}: aún no tengo ${R.falta.join(' ni ')}; la reviso en la siguiente vuelta.`); continue; }
+    if (R.decision !== 'compra') E.espera[c.id] = Date.now() + REGLAS.descanso * 60000; // vetada: descansa antes de volver a la rueda
     if (R.decision === 'veto') { decir('executor', `${c.nombre}: ${R.vetos.length === 1 ? 'un agente la veta' : `la vetan ${R.vetos.length} agentes`} (consenso ${R.consenso.toFixed(2)}). No compro.`, 'mal'); continue; }
     if (R.decision === 'poco') { decir('executor', `${c.nombre}: nadie la veta, pero el consenso es ${R.consenso.toFixed(2)} y hace falta ${REGLAS.consenso.toFixed(2)}. No compro.`); continue; }
     if (inv < 1) { decir('executor', 'No queda dinero libre.'); return; }
@@ -261,7 +272,7 @@ function cerrar(p, recibido, motivo, castigo) {
   decir('executor', `Vendo ${p.nombre}: ${motivo}. Recibo ${usd(recibido)} (${op.resultado >= 0 ? '+' : ''}${usd(op.resultado)}, ${pc(op.resultado / p.invertido, 1)}).${castigo === 'negra' ? ' No la vuelvo a mirar.' : ` La vuelvo a revisar en ${REGLAS.espera} min.`}`, op.resultado >= 0 ? 'bien' : 'mal');
 }
 
-// ---------- Cada 20 s: la moneda comprada, con su precio de venta real ----------
+// ---------- Cada 10 s: la moneda comprada, con su precio de venta real ----------
 async function vigilar() {
   const p = E.abierta;
   if (p) {
@@ -294,8 +305,8 @@ async function vigilar() {
   await guardar();
 }
 
-(async function bucle() { while (true) { E.fase = 'cadena'; try { await cadena(); } catch (e) { decir('scout', 'Error en la vuelta: ' + e.message, 'mal'); } E.fase = ''; E.prox.scan = Date.now() + 90000; await guardar(); await espera(90000); } })();
-(async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('executor', 'Error vigilando: ' + e.message, 'mal'); } E.prox.risk = Date.now() + 20000; await espera(20000); } })();
+(async function bucle() { while (true) { const t = Date.now(); E.fase = 'cadena'; try { await cadena(); } catch (e) { decir('scout', 'Error en la vuelta: ' + e.message, 'mal'); } E.fase = ''; E.ultimaVuelta = Date.now() - t; E.prox.scan = Math.max(Date.now() + 2000, t + REGLAS.vuelta * 1000); await guardar(); await espera(E.prox.scan - Date.now()); } })();
+(async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('executor', 'Error vigilando: ' + e.message, 'mal'); } E.prox.risk = Date.now() + REGLAS.mira * 1000; await espera(REGLAS.mira * 1000); } })();
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
