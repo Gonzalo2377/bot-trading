@@ -76,6 +76,8 @@ node src/franja.js              # recalcula la franja de "¿va como debería?" (
 node src/cada_hora.js          # ¿y si el bot mirara cada hora en vez de cada 4? (y cuánto depende el resultado de la hora del reloj)
 node src/salidas.js            # ¿y si saliera de otra forma? stop a la entrada, stop que sigue al precio, límite de días
 node src/otros_mercados.js      # ¿un bot que no sea de criptos? rebote en bolsa, tendencia en todo, momento mensual
+node src/oro_datos.js           # baja todo el histórico de oro gratis (PAXG por horas, futuro del oro y GLD diarios)
+node src/oro_bot.js             # bot de oro: ~35 ideas (tendencia, calendario, noche, rebotes, macro) con años de examen
 ```
 
 ## Qué hay en cada archivo
