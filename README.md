@@ -83,6 +83,7 @@ node src/funding.js             # idea del artículo de X: el funding de los fut
 node src/memecoins.js           # la estrategia del vídeo de Grok: memecoins graduadas de pump.fun, 10 % por compra, stop 8 %, deja correr desde +15 %
 node src/regimenes.js           # prompt «One-Person AI Hedge Fund»: 4 regímenes (calma, de lado, nervioso, caída libre) y su freno (--vecinos)
 node src/grok_bot.js            # el bot del vídeo de Grok en local (6 agentes, 200 $ ficticios, memecoins de Solana): http://localhost:8790
+node src/rueda_bot.js           # rueda de 10 agentes que vetan trampas (RugCheck, Jupiter, Solana; 200 $ ficticios): http://localhost:8791
 ```
 
 ## Qué hay en cada archivo
