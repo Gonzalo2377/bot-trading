@@ -111,6 +111,10 @@ async function cadena() {
   if (!cand.length) return decir('analyst', ok.length ? 'Las que pasan ya las tenemos compradas.' : 'No me ha llegado ninguna: espero a la siguiente vuelta.');
   const elegida = cand[0];
   decir('analyst', `La que más mueve es ${elegida.nombre}: ${Math.round(elegida.vol).toLocaleString('es-ES')} $ en 1 h (${elegida.cambio >= 0 ? '+' : ''}${elegida.cambio.toFixed(0)} % en 1 h). Se la paso al Executor.`);
+  // Antes de comprar, mira el dinero que hay de verdad en la moneda sumando todos sus mercados: los datos de un mercado
+  // pueden estar viejos (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
+  const tk = await pedir(`${API}/tokens/multi/${elegida.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
+  if (!(real >= REGLAS.liqMin)) return decir('risk', `Veto la compra de ${elegida.nombre}: dice tener ${usd(elegida.liq)} dentro, pero de verdad le quedan ${Number.isFinite(real) ? usd(real) : 'no se sabe'}.`, 'mal');
   const eq = valor(), inv = eq * REGLAS.parte;
   if (E.cash < inv) return decir('executor', `Sin dinero libre: hace falta ${usd(inv)} y quedan ${usd(E.cash)}. Espero a que se cierre alguna.`);
   const s = desliz(inv, elegida.liq), fee = inv * REGLAS.comision + REGLAS.gas, sl = inv * s, dentro = inv - fee - sl;
