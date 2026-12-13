@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot del vídeo · memecoins (dinero ficticio)</title>
+<style>
+  :root {
+    --bg:#0b0d12; --surface:#13161d; --surface-2:#191d27; --surface-3:#212634;
+    --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.13);
+    --text:#eef1f6; --text-2:#9aa3b2; --text-3:#687082;
+    --accent:#338ced; --accent-soft:rgba(51,140,237,.14);
+    --good:#0aac23; --good-text:#53c556; --good-soft:rgba(10,172,35,.13);
+    --bad:#dc3c3d; --bad-text:#f07a7b; --bad-soft:rgba(220,60,61,.14);
+    --warn:#fbb315; --warn-text:#f6c453; --warn-soft:rgba(251,179,21,.13);
+    --grid:#262b36; --r:14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .num { font-variant-numeric: tabular-nums; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 22px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #9945ff, #14f195); display: grid; place-items: center; font-weight: 800; color: #0b0d12; }
+  h1 { font-size: 16px; margin: 0; } .sub { color: var(--text-2); font-size: 12px; }
+  .pill { white-space: nowrap; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+  .pill.on { background: var(--good-soft); color: var(--good-text); } .pill.off { background: var(--warn-soft); color: var(--warn-text); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .pill.on .dot { animation: lat 1.6s infinite; }
+  @keyframes lat { 50% { opacity: .3; } }
+  .sp { flex: 1; }
+  button { white-space: nowrap; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: var(--surface-3); } button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 22px 60px; display: grid; gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .card h2 small { color: var(--text-3); font-weight: 400; font-size: 12px; }
+  .aviso { background: var(--warn-soft); color: var(--warn-text); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+  .row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; } @media (max-width: 960px) { .row { grid-template-columns: 1fr; } }
+  .big { font-size: 34px; font-weight: 700; letter-spacing: -.5px; } .good { color: var(--good-text); } .bad { color: var(--bad-text); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } @media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--surface-2); border-radius: 11px; padding: 10px 12px; } .kpi .l { color: var(--text-2); font-size: 12px; } .kpi .v { font-size: 20px; font-weight: 700; margin-top: 2px; } .kpi .d { color: var(--text-3); font-size: 11.5px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  svg { display: block; width: 100%; } .chart { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-3); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 9px; font-size: 12px; display: none; white-space: nowrap; }
+  .agents { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; } @media (max-width: 1000px) { .agents { grid-template-columns: repeat(3, 1fr); } } @media (max-width: 560px) { .agents { grid-template-columns: 1fr 1fr; } }
+  .ag { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; position: relative; transition: border-color .4s, box-shadow .4s; }
+  .ag.vivo { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .ag .n { font-weight: 700; display: flex; gap: 7px; align-items: center; } .ag .n i { font-style: normal; font-size: 16px; }
+  .ag .q { color: var(--text-3); font-size: 11.5px; margin: 2px 0 6px; } .ag .u { font-size: 12.5px; color: var(--text-2); } .ag .h { color: var(--text-3); font-size: 11px; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; } th { text-align: left; color: var(--text-3); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); } td { padding: 7px 8px; border-bottom: 1px solid var(--line); } td.r, th.r { text-align: right; }
+  .scroll { max-height: 420px; overflow: auto; }
+  .log { display: grid; gap: 4px; max-height: 460px; overflow: auto; font-size: 13px; }
+  .msg { display: grid; grid-template-columns: 46px 110px 1fr; gap: 8px; padding: 6px 8px; border-radius: 8px; } .msg:hover { background: var(--surface-2); }
+  .msg .t { color: var(--text-3); } .msg .a { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  .msg.bien .x { color: var(--good-text); } .msg.mal .x { color: var(--bad-text); } .msg.compra .x { color: #8fc3ff; }
+  .vacio { color: var(--text-3); padding: 14px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">G</div>
+  <div><h1>Bot del vídeo: memecoins de Solana</h1><div class="sub">200 $ ficticios · precios reales de GeckoTerminal · sin cartera ni dinero real</div></div>
+  <span class="pill on" id="est"><span class="dot"></span><span>En marcha</span></span>
+  <span class="sp"></span>
+  <button id="pausa">Pausar</button>
+  <button id="reset">Empezar de nuevo</button>
+</header>
+<main>
+  <div class="aviso">El autor del vídeo lo repitió en 51 tramos de 8 horas y solo ganó en 4. Esto es para ver cómo funciona por dentro, no una forma de ganar dinero.</div>
+
+  <div class="row">
+    <section class="card">
+      <h2>Saldo <small id="desde"></small></h2>
+      <div style="display:flex;gap:28px;align-items:end;flex-wrap:wrap">
+        <div><div class="sub">Ahora</div><div class="big num" id="valor">–</div></div>
+        <div><div class="sub">Ganancia</div><div class="num" style="font-size:20px;font-weight:700" id="gan">–</div></div>
+        <div><div class="sub">Capital inicial</div><div class="num" style="font-size:20px;font-weight:700">200,00 $</div></div>
+        <span class="sp"></span>
+        <div class="tabs" id="rango"><button data-h="1">1 h</button><button data-h="2">2 h</button><button data-h="4">4 h</button><button data-h="8">8 h</button><button data-h="0" class="on">Todo</button></div>
+      </div>
+      <div class="chart" style="margin-top:10px"><svg id="graf" viewBox="0 0 700 220" preserveAspectRatio="none" style="height:220px" role="img" aria-label="Evolución del saldo"></svg><div class="tip" id="tip"></div></div>
+    </section>
+    <section class="card">
+      <h2>Contadores</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Aciertos</div><div class="v num good" id="k1">0</div></div>
+        <div class="kpi"><div class="l">Fallos</div><div class="v num bad" id="k2">0</div></div>
+        <div class="kpi"><div class="l">% de acierto</div><div class="v num" id="k3">–</div></div>
+        <div class="kpi"><div class="l">Operaciones</div><div class="v num" id="k4">0</div><div class="d" id="k4d"></div></div>
+        <div class="kpi"><div class="l">Monedas vistas</div><div class="v num" id="k5">0</div></div>
+        <div class="kpi"><div class="l">Pasan el filtro</div><div class="v num" id="k6">0</div></div>
+        <div class="kpi"><div class="l">Comisiones</div><div class="v num" id="k7">0 $</div></div>
+        <div class="kpi"><div class="l">Deslizamiento</div><div class="v num" id="k8">0 $</div><div class="d">peor precio por mover el mercado</div></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Los 6 agentes <small>trabajan en cadena: cada uno le pasa su resultado al siguiente</small></h2>
+    <div class="agents" id="agents"></div>
+  </section>
+
+  <div class="row">
+    <section class="card">
+      <h2>Operaciones</h2>
+      <div class="tabs" id="tabOps" style="margin-bottom:10px"><button data-k="abiertas" class="on">Abiertas</button><button data-k="ganadoras">Ganadoras</button><button data-k="perdedoras">Perdedoras</button></div>
+      <div class="scroll"><table><thead id="opsH"></thead><tbody id="ops"></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Conversación de los agentes</h2>
+      <div class="tabs" id="tabLog" style="margin-bottom:10px"></div>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const ICON = { scout: '🔭', filter: '🧹', analyst: '📊', executor: '⚡', risk: '🛡️', logger: '📝' };
+const NOMBRE = { scout: 'Scout', filter: 'Filter', analyst: 'Analyst', executor: 'Executor', risk: 'Risk', logger: 'Logger' };
+const usd = (x, s) => (s && x > 0.004 ? '+' : x < -0.004 ? '−' : '') + Math.abs(x).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+const pc = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(x) < 0.01 ? 2 : 1 }) + ' %';
+const hora = (t) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const hace = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `hace ${(s / 3600).toFixed(1)} h`; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const px = (x) => (x >= 1 ? x.toFixed(3) : x.toPrecision(3)) + ' $';
+let S = null, rango = 0, tabOps = 'abiertas', tabLog = 'todos';
+
+function grafico() {
+  const svg = $('graf'), W = 700, Hh = 220, P = 6;
+  let c = S.curva; if (rango) c = c.filter(([t]) => t >= S.ahora - rango * 36e5);
+  if (c.length < 2) { svg.innerHTML = `<text x="350" y="110" text-anchor="middle" fill="var(--text-3)" font-size="13">Aún no hay datos suficientes</text>`; return; }
+  const t0 = c[0][0], t1 = c.at(-1)[0], vs = c.map((x) => x[1]), lo = Math.min(...vs, 198), hi = Math.max(...vs, 202), pad = (hi - lo) * 0.1; // al menos ±2 $ de escala, para que céntimos no parezcan un desplome
+  const X = (t) => P + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * P), Y = (v) => Hh - P - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * (Hh - 2 * P);
+  const d = c.map(([t, v], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+  const col = c.at(-1)[1] >= 200 ? 'var(--good)' : 'var(--bad)';
+  svg.innerHTML = `<line x1="0" x2="${W}" y1="${Y(200)}" y2="${Y(200)}" stroke="var(--grid)" stroke-dasharray="4 4"/><text x="${W - 4}" y="${Y(200) - 5}" text-anchor="end" fill="var(--text-3)" font-size="11">200 $</text>
+    <path d="${d} L${X(t1)} ${Hh} L${X(t0)} ${Hh} Z" fill="${col}" opacity=".08"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <line id="cx" y1="0" y2="${Hh}" stroke="var(--line-2)" style="display:none"/><circle id="cd" r="4" fill="${col}" stroke="var(--surface)" stroke-width="2" style="display:none"/>
+    <rect width="${W}" height="${Hh}" fill="transparent" id="hit"/>`;
+  const tip = $('tip');
+  $('hit').onpointermove = (e) => {
+    const r = svg.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width) * (t1 - t0);
+    let k = 0; while (k < c.length - 1 && c[k + 1][0] <= t) k++;
+    const [tt, v] = c[k];
+    $('cx').setAttribute('x1', X(tt)); $('cx').setAttribute('x2', X(tt)); $('cx').style.display = '';
+    $('cd').setAttribute('cx', X(tt)); $('cd').setAttribute('cy', Y(v)); $('cd').style.display = '';
+    tip.style.display = 'block'; tip.innerHTML = `<b class="num">${usd(v)}</b> · ${hora(tt)}`;
+    tip.style.left = Math.min(r.width - 150, Math.max(0, (X(tt) / W) * r.width - 60)) + 'px'; tip.style.top = '6px';
+  };
+  $('hit').onpointerleave = () => { tip.style.display = 'none'; $('cx').style.display = 'none'; $('cd').style.display = 'none'; };
+}
+function pintar() {
+  const g = S.valor - 200, cerr = S.aciertos + S.fallos;
+  $('valor').textContent = usd(S.valor); $('gan').textContent = `${usd(g, true)} · ${pc(g / 200)}`; $('gan').className = 'num ' + (g >= 0 ? 'good' : 'bad');
+  $('desde').textContent = `desde ${new Date(S.inicio).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  $('est').className = 'pill ' + (S.pausado ? 'off' : 'on'); $('est').lastChild.textContent = S.pausado ? 'En pausa' : 'En marcha'; $('pausa').textContent = S.pausado ? 'Reanudar' : 'Pausar';
+  $('k1').textContent = S.aciertos; $('k2').textContent = S.fallos; $('k3').textContent = cerr ? Math.round((S.aciertos / cerr) * 100) + ' %' : '–';
+  $('k4').textContent = cerr + S.abiertas.length; $('k4d').textContent = `${cerr} cerradas · ${S.abiertas.length} abiertas`;
+  $('k5').textContent = S.vistos; $('k6').textContent = S.pasan; $('k7').textContent = usd(S.comisiones); $('k8').textContent = usd(S.deslizamiento);
+  // agentes
+  $('agents').innerHTML = Object.keys(NOMBRE).map((k) => { const a = S.agentes[k] || {}; const vivo = a.t && S.ahora - a.t < 8000;
+    return `<div class="ag${vivo ? ' vivo' : ''}"><div class="n"><i>${ICON[k]}</i>${NOMBRE[k]}</div><div class="q">${esc(S.descripcion[k])}</div><div class="u">${esc(a.txt || 'Esperando…')}</div><div class="h">${a.t ? hace(a.t) : ''}</div></div>`; }).join('');
+  // operaciones
+  const H = tabOps === 'abiertas' ? ['Moneda', 'Invertido', 'Entrada', 'Ahora', 'Va', 'Abierta'] : ['Moneda', 'Invertido', 'Entrada', 'Salida', 'Resultado', 'Motivo'];
+  $('opsH').innerHTML = '<tr>' + H.map((h, i) => `<th class="${i && i < 5 ? 'r' : ''}">${h}</th>`).join('') + '</tr>';
+  let filas;
+  if (tabOps === 'abiertas') filas = S.abiertas.map((p) => { const v = p.qty * p.ultimo - p.invertido, r = p.qty * p.ultimo / p.invertido - 1; return `<tr><td>${esc(p.nombre)}</td><td class="r num">${usd(p.invertido)}</td><td class="r num">${px(p.entrada)}</td><td class="r num">${px(p.ultimo)}</td><td class="r num ${v >= 0 ? 'good' : 'bad'}" title="Ya descontadas la comisión y el deslizamiento de la compra">${usd(v, true)} · ${pc(r)}</td><td>${hace(p.t)}</td></tr>`; });
+  else filas = S.cerradas.filter((o) => (tabOps === 'ganadoras') === o.resultado > 0).map((o) => `<tr><td>${esc(o.nombre)}</td><td class="r num">${usd(o.invertido)}</td><td class="r num">${px(o.entrada)}</td><td class="r num">${px(o.salida)}</td><td class="r num ${o.resultado >= 0 ? 'good' : 'bad'}">${usd(o.resultado, true)}</td><td style="color:var(--text-2)">${esc(o.motivo)}</td></tr>`);
+  $('ops').innerHTML = filas.join('') || `<tr><td colspan="6" class="vacio">Nada por aquí todavía.</td></tr>`;
+  // conversación
+  $('tabLog').innerHTML = ['todos', ...Object.keys(NOMBRE)].map((k) => `<button data-k="${k}" class="${k === tabLog ? 'on' : ''}">${k === 'todos' ? 'Todos' : ICON[k] + ' ' + NOMBRE[k]}</button>`).join('');
+  const ms = S.mensajes.filter((m) => tabLog === 'todos' || m.agente === tabLog).slice(0, 300);
+  $('log').innerHTML = ms.map((m) => `<div class="msg ${m.tipo}"><span class="t num">${hora(m.t).slice(0, 5)}</span><span class="a">${ICON[m.agente]} ${NOMBRE[m.agente]}</span><span class="x">${esc(m.texto)}</span></div>`).join('') || '<div class="vacio">Sin mensajes.</div>';
+  grafico();
+}
+async function cargar() { try { S = await (await fetch('/estado', { cache: 'no-store' })).json(); pintar(); } catch {} }
+$('rango').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; rango = +b.dataset.h; [...$('rango').children].forEach((x) => x.classList.toggle('on', x === b)); grafico(); };
+$('tabOps').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tabOps = b.dataset.k; [...$('tabOps').children].forEach((x) => x.classList.toggle('on', x === b)); pintar(); };
+$('tabLog').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tabLog = b.dataset.k; pintar(); };
+$('pausa').onclick = async () => { await fetch('/pausa', { method: 'POST' }); cargar(); };
+$('reset').onclick = async () => { if (confirm('¿Empezar de nuevo con 200 $ ficticios? Se borra lo que lleva.')) { await fetch('/reiniciar', { method: 'POST' }); cargar(); } };
+cargar(); setInterval(cargar, 3000);
+</script>
+</body>
+</html>
