@@ -98,12 +98,17 @@
   .tag { margin-left: auto; font-size: 10px; letter-spacing: 1px; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(54,217,138,.5); color: var(--gr); background: var(--gr-soft); }
   .tag.off { border-color: var(--line-2); color: var(--text-3); background: none; }
   .tabs { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; } .tabs button { background: none; border: 0; padding: 3px 9px; font-size: 10.5px; letter-spacing: .6px; color: var(--text-3); cursor: pointer; } .tabs button.on { background: var(--or-soft); color: var(--or-2); }
-  .chart { height: 330px; padding: 6px 4px 6px 12px; position: relative; } .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .est { padding: 6px 16px 2px; font: 500 14.5px/1.5 var(--sans); color: var(--text-2); } .est b { color: var(--text); } .est .up, .ph .up, .op .up { color: var(--gr); } .est .dn, .ph .dn, .op .dn { color: var(--rd); } .est .av { vertical-align: -4px; }
+  .chart { height: 270px; padding: 6px 8px 0 12px; position: relative; } .chart svg { cursor: crosshair; }
+  .tip { position: absolute; transform: translateX(-50%); background: #1d1813; border: 1px solid var(--line-2); border-radius: 8px; padding: 5px 9px; font-size: 11.5px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; box-shadow: 0 8px 20px rgba(0,0,0,.4); } .tip .up { color: var(--gr); } .tip .dn { color: var(--rd); }
+  .ops { display: flex; gap: 6px; padding: 8px 16px 14px; overflow-x: auto; scrollbar-width: thin; }
+  .op { flex: none; display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 11px; background: rgba(255,255,255,.015); cursor: pointer; text-align: left; font-size: 10.5px; color: var(--text-3); transition: border-color .2s, background .2s; } .op b { font-size: 12.5px; color: var(--text); } .op:hover { border-color: var(--text-4); } .op.on { border-color: var(--or); background: var(--or-soft); }
+  .tag b { font-weight: 800; } .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .chart text { font-family: var(--mono); }
   .log { height: 372px; overflow: hidden; padding: 6px 0 0; position: relative; }
   .log::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
   .ln { padding: 6px 16px 6px; border-top: 1px solid rgba(255,255,255,.03); font-size: 11.5px; }
-  .ln .r1 { display: grid; grid-template-columns: 40px 58px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .ln .r1 { display: grid; grid-template-columns: 40px 78px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
   .ln .t { color: var(--text-4); } .ln .nm { display: flex; gap: 6px; align-items: center; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .ln .rt { color: var(--text-3); }
   .ln .rt.up { color: var(--gr); font-weight: 700; } .ln .rt.dn { color: var(--rd); font-weight: 700; } .ln .rt.or { color: var(--or-2); font-weight: 700; }
   .ln .why { color: var(--text-3); padding-left: 48px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -127,6 +132,7 @@
     .app { padding: 12px 10px 30px; } .tt { flex: 1 1 calc(100% - 62px); min-width: 0; } .sp { display: none; } .ctl { order: 5; align-self: flex-end; } .tt h1 { font-size: 20px; } .bal .v { font-size: 32px; } .logo { width: 46px; height: 46px; } .logo svg { width: 32px; height: 32px; }
     .bal { text-align: left; order: 4; flex: 1; } .bal .k { justify-content: flex-start; }
     .stat .v { font-size: 22px; } .main { padding: 12px; }
+    .ln { padding: 7px 12px; } .ln .r1 { grid-template-columns: 34px 74px minmax(0, 1fr); } .ln .rt { grid-column: 3; font-size: 10.5px; } .ln .why { white-space: normal; padding-left: 42px; } .log { height: 440px; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -168,8 +174,8 @@
   </section>
 
   <div class="low">
-    <section class="panel"><div class="ph" id="chh"></div><div class="chart" id="chart"></div></section>
-    <section class="panel"><div class="ph"><h3><span style="color:var(--or)">$</span> tail -f rueda.log</h3><span class="m" id="lnn" style="margin-left:auto"></span></div><div class="log" id="log"></div></section>
+    <section class="panel"><div class="lbl" style="padding:14px 16px 0">Tu dinero</div><div class="est" id="est"></div><div class="ph" id="chh"></div><div class="chart" id="chart"></div><div class="ops" id="ops"></div></section>
+    <section class="panel"><div class="ph"><div><div class="lbl">Registro</div><h3 style="margin-top:6px">Lo último que ha pasado</h3></div><span class="m" id="lnn" style="margin-left:auto;align-self:flex-start"></span></div><div class="log" id="log"></div></section>
   </div>
   <div class="note">Dinero ficticio. Inspirado en un tuit que decía pasar de 45 $ a 2.128 $ en una noche, sin pruebas. Casi todas las monedas nuevas son trampas: esto enseña cómo trabaja la rueda, no es para ganar dinero.</div>
 </div>
@@ -411,53 +417,81 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// ---------- Gráfico de abajo: velas con el valor de venta real de la moneda, o del saldo ----------
-let vista = 'moneda';
-function velas(pts, min) {
-  const out = [];
-  for (const [t, v] of pts) { const k = Math.floor(t / min) * min, c = out.at(-1); if (c && c.t === k) { c.h = Math.max(c.h, v); c.l = Math.min(c.l, v); c.c = v; } else { const o = c ? c.c : v; out.push({ t: k, o, h: Math.max(v, o), l: Math.min(v, o), c: v }); } }
-  return out;
-}
-const ema = (a, n) => { const k = 2 / (n + 1); let e = a[0]; return a.map((x) => (e = x * k + e * (1 - k))); };
+// ---------- Abajo a la izquierda: tu dinero, en palabras y en una línea ----------
+let sel = null; // null: la moneda comprada si hay, si no el saldo · 'saldo' · 'abierta' · una operación cerrada
+const opKey = (o) => o.id + '@' + o.abierta;
+const pon = (n, html) => { if (n._h !== html) { n.innerHTML = html; n._h = html; } }; // solo toca la página si algo ha cambiado (así un clic no se pierde)
+const hms = (t) => new Date(t).toLocaleTimeString('es-ES');
+const dura = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' + (s % 60 && s < 600 ? ' ' + (s % 60) + ' s' : '') : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
 function grafico(S) {
-  const p = S.abierta || L.cerradas[0];
-  const usaMoneda = vista === 'moneda' && p;
+  const p = S.abierta, ops = L.cerradas;
+  let modo = sel;
+  if (!modo || (modo === 'abierta' && !p) || (modo !== 'saldo' && modo !== 'abierta' && !ops.some((o) => opKey(o) === modo))) modo = p ? 'abierta' : 'saldo';
+  const o = ops.find((x) => opKey(x) === modo);
+  // La frase de arriba: lo que pasa ahora mismo
+  pon($('est'), p
+    ? `Ahora tienes comprada ${av(p.nombre)} <b>$${esc(p.nombre.toUpperCase())}</b> desde las ${hm(p.t)}. Pagaste <b>${usd(p.invertido)}</b> y si la vendieras ahora te darían <b>${usd(p.valor)}</b> (<span class="${p.valor >= p.invertido ? 'up' : 'dn'}">${pct(p.valor / p.invertido - 1)}</span>).`
+    : `Ahora <b>no tienes ninguna moneda comprada</b>: la rueda sigue buscando. Tienes <b>${usd(S.cash)}</b> libres.`);
+  // Cabecera del gráfico
   const h = $('chh');
-  const tabs = `<span class="tabs"><button data-v="moneda" class="${vista === 'moneda' ? 'on' : ''}">MONEDA</button><button data-v="saldo" class="${vista === 'saldo' ? 'on' : ''}">SALDO</button></span>`;
-  if (usaMoneda) {
-    const now = S.abierta ? p.valor : p.recibido, r = now / p.invertido - 1;
-    h.innerHTML = `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">1 min · lo que pagaría Jupiter · <b class="${r < 0 ? 'dn' : ''}">${pct(r)}</b></span>${tabs}<span class="tag ${S.abierta ? '' : 'off'}">${S.abierta ? '● EN CARTERA' : 'CERRADA'}</span>`;
-  } else h.innerHTML = `<h3>Saldo</h3><span class="m">velas de 5 min · ${usd(S.valor)}</span>${tabs}`;
-  h.querySelector('.tabs').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { vista = b.dataset.v; grafico(S); } };
-  const box = $('chart');
-  const pts = usaMoneda ? p.hist || [] : L.curva;
-  const span = pts.length ? pts.at(-1)[0] - pts[0][0] : 0;
-  const paso = usaMoneda ? (span < 40 * 60000 ? Math.max(10000, Math.round(span / 40 / 10000) * 10000) : 60000) : 5 * 60000;
-  const cv = velas(pts.slice(-4000), paso).slice(-60);
-  const lbl = h.querySelector('.m'); if (lbl && usaMoneda) lbl.firstChild.textContent = (paso < 60000 ? paso / 1000 + ' s' : '1 min') + ' · lo que pagaría Jupiter · ';
-  if (cv.length < 2) { box.innerHTML = `<div class="empty">${usaMoneda ? 'Juntando precios…' : vista === 'moneda' ? 'Aún no ha comprado ninguna moneda. Aquí verás sus velas con el precio real de venta.' : 'Juntando el saldo…'}</div>`; return; }
-  const w = box.clientWidth - 16 || 600, H = box.clientHeight - 12 || 320, pr = 88, pb = 22;
-  const lv = cv.flatMap((c) => [c.h, c.l]); if (usaMoneda) lv.push(p.invertido, p.invertido * (1 - S.reglas.stop));
-  let lo = Math.min(...lv), hi = Math.max(...lv); const m = (hi - lo) * 0.08 || hi * 0.02 || 1; lo -= m; hi += m;
-  const X = (i) => 4 + (i + 0.5) * ((w - pr - 4) / cv.length), Y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (H - pb - 6), bw = Math.max(2, Math.min(9, ((w - pr) / cv.length) * 0.62));
-  const cl = cv.map((c) => c.c), e1 = ema(cl, 5), e2 = ema(cl, 14);
-  const path = (a) => a.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
-  const ocup = [cv.at(-1).c, ...(usaMoneda ? [p.invertido, p.invertido * (1 - S.reglas.stop)] : [])].map(Y); // donde hay etiqueta, no se pone el número de la rejilla
-  let s = [0.15, 0.4, 0.65, 0.9].map((f) => lo + (hi - lo) * (1 - f)).filter((v) => ocup.every((y) => Math.abs(Y(v) - y) > 16)).map((v) => `<line x1="0" x2="${w - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.04)"/><text x="${w - pr + 10}" y="${Y(v) + 4}" font-size="10" fill="#6f655a">${nf(v)}</text>`).join('');
-  s += `<path d="${path(e2)} L${X(cv.length - 1)} ${H - pb} L${X(0)} ${H - pb} Z" fill="rgba(54,217,138,.05)"/>`;
-  s += cv.map((c, i) => { const col = c.c >= c.o ? '#36d98a' : '#ff4d5e', y1 = Y(Math.max(c.o, c.c)), y2 = Y(Math.min(c.o, c.c)); return `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(c.h)}" y2="${Y(c.l)}" stroke="${col}" stroke-width="1.2"/><rect x="${X(i) - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(1.5, y2 - y1)}" rx="1" fill="${col}"/>`; }).join('');
-  s += `<path d="${path(e1)}" fill="none" stroke="#ffc145" stroke-width="1.4" opacity=".9"/><path d="${path(e2)}" fill="none" stroke="#7aa7ff" stroke-width="1.4" opacity=".85"/>`;
-  const last = cv.at(-1).c, tagR = (y, txt, col, fill) => `<rect x="${w - pr + 4}" y="${y - 9}" width="${pr - 8}" height="18" rx="4" fill="${fill || 'none'}" stroke="${col}"/><text x="${w - pr / 2}" y="${y + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="${fill ? '#032313' : col}">${txt}</text>`;
-  if (usaMoneda) {
-    const ent = Y(p.invertido), sl = Y(p.invertido * (1 - S.reglas.stop));
-    s += `<line x1="0" x2="${w - pr}" y1="${ent}" y2="${ent}" stroke="#ff8a1f" stroke-dasharray="4 4" opacity=".7"/>${tagR(ent, 'ENTRADA', '#ffb35c')}`;
-    s += `<line x1="0" x2="${w - pr}" y1="${sl}" y2="${sl}" stroke="#ff4d5e" stroke-dasharray="4 4" opacity=".8"/>${tagR(sl, `SL −${Math.round(S.reglas.stop * 100)} %`, '#ff4d5e')}`;
-    s += `<g transform="translate(${X(0)} ${Math.max(14, Y(cv[0].o) - 16)})"><rect x="-22" y="-9" width="44" height="17" rx="4" fill="#ff8a1f"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="800" fill="#1a0d00">Compra</text></g>`;
+  if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span>`);
+  else if (modo === 'abierta') pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada 10 s</span><span class="tag">● COMPRADA AHORA</span>`);
+  else pon(h, `${av(o.nombre)}<h3>$${esc(o.nombre.toUpperCase())}</h3><span class="m">de ${hms(o.abierta)} a ${hms(o.cerrada)} · ${dura(o.cerrada - o.abierta)}</span><span class="tag off">VENDIDA · <b class="${o.resultado >= 0 ? 'up' : 'dn'}">${usd(o.resultado, true)}</b></span>`);
+  // Botones: saldo, la comprada y las operaciones cerradas
+  const chip = (k, a, b, c = '') => `<button class="op${k === modo ? ' on' : ''}" data-k="${esc(k)}"><span>${a}</span><b class="${c}">${b}</b></button>`;
+  pon($('ops'), chip('saldo', 'Saldo', usd(S.valor)) + (p ? chip('abierta', `$${esc(p.nombre.toUpperCase())} · ahora`, pct(p.valor / p.invertido - 1), p.valor >= p.invertido ? 'up' : 'dn') : '')
+    + ops.slice(0, 30).map((x) => chip(opKey(x), `$${esc(x.nombre.toUpperCase())} · ${hm(x.cerrada)}`, usd(x.resultado, true), x.resultado >= 0 ? 'up' : 'dn')).join(''));
+  $('ops').onclick = (ev) => { const b = ev.target.closest('.op'); if (b) { sel = b.dataset.k; grafico(window.__S); } };
+  // Los puntos, las líneas de referencia y las marcas
+  let pts, refs = [], marcas = [], base;
+  if (modo === 'saldo') {
+    pts = L.curva.length > 400 ? L.curva.filter((_, i, a) => i % Math.ceil(a.length / 400) === 0 || i === a.length - 1) : L.curva;
+    base = S.reglas.capital; refs.push({ v: base, txt: `empezaste con ${nf(base, 0)} $`, col: '#8a7d6f' });
+    const t0 = pts[0]?.[0] ?? 0;
+    for (const x of ops) if (x.cerrada >= t0) { const q = L.curva.find(([t]) => t >= x.cerrada) || L.curva.at(-1); marcas.push({ t: x.cerrada, v: q[1], txt: usd(x.resultado, true), ok: x.resultado >= 0 }); }
+  } else {
+    const q = modo === 'abierta' ? p : o;
+    pts = [...(q.hist || [])]; if (o) pts.push([o.cerrada, o.recibido]);
+    base = q.invertido;
+    refs.push({ v: base, txt: `pagaste ${usd(base)}`, col: '#ffb35c' });
+    refs.push({ v: base * (1 - S.reglas.stop), txt: `si baja aquí (−${Math.round(S.reglas.stop * 100)} %), vende`, col: '#ff4d5e' });
+    refs.push({ v: base * (1 + S.reglas.activa), txt: `si sube aquí (+${Math.round(S.reglas.activa * 100)} %), empieza a asegurar la ganancia`, col: '#36d98a' });
+    marcas.push({ t: pts[0][0], v: pts[0][1], txt: 'compra', ok: null });
+    if (o) marcas.push({ t: o.cerrada, v: o.recibido, txt: `vende ${usd(o.resultado, true)}`, ok: o.resultado >= 0 });
   }
-  s += `<line x1="${X(cv.length - 1)}" x2="${w - pr}" y1="${Y(last)}" y2="${Y(last)}" stroke="#36d98a" stroke-dasharray="2 3"/>${tagR(Y(last), nf(last), '#36d98a', '#36d98a')}`;
-  s += `<circle cx="${X(cv.length - 1)}" cy="${Y(last)}" r="3.5" fill="#fff"><animate attributeName="r" values="3;6;3" dur="1.6s" repeatCount="indefinite"/></circle>`;
-  s += [0, Math.floor(cv.length / 2), cv.length - 1].map((i, j) => `<text x="${X(i)}" y="${H - 4}" font-size="10" fill="#6f655a" text-anchor="${['start', 'middle', 'end'][j]}">${paso < 60000 ? new Date(cv[i].t).toLocaleTimeString('es-ES') : hm(cv[i].t)}</text>`).join('');
-  box.innerHTML = `<svg viewBox="0 0 ${w} ${H}">${s}</svg>`;
+  const box = $('chart');
+  if (!pts || pts.length < 2) { box._ck = ''; box.innerHTML = `<div class="empty">Juntando datos…</div>`; return; }
+  const w = box.clientWidth || 600, H = box.clientHeight || 260, pl = 8, pr = 76, pt = 14, pb = 24;
+  const ck = [modo, pts.length, pts.at(-1), w, H].join('|'); if (box._ck === ck) return; box._ck = ck; // sin datos nuevos, no se redibuja
+  const ts = pts.map((x) => x[0]), vs = pts.map((x) => x[1]);
+  const all = [...vs, ...refs.map((r) => r.v)];
+  let lo = Math.min(...all), hi = Math.max(...all); const m = (hi - lo) * 0.1 || hi * 0.02 || 1; lo -= m; hi += m;
+  const t0 = ts[0], t1 = Math.max(ts.at(-1), t0 + 1);
+  const X = (t) => pl + ((t - t0) / (t1 - t0)) * (w - pl - pr), Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+  const last = vs.at(-1), up = last >= base, col = up ? '#36d98a' : '#ff4d5e';
+  const line = pts.map(([t, v], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+  let s = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
+  for (const r of refs) { const y = Y(r.v); s += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="${r.col}" stroke-dasharray="4 5" opacity=".55"/><text x="${pl + (modo === 'saldo' ? 4 : 66)}" y="${y - 6}" font-size="11" fill="${r.col}" opacity=".9">${esc(r.txt)}</text>`; }
+  s += `<path d="${line} L${X(ts.at(-1))} ${H - pb} L${X(t0)} ${H - pb} Z" fill="url(#ar)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (const k of marcas) { const x = X(k.t), y = Y(k.v), c = k.ok == null ? '#ff8a1f' : k.ok ? '#36d98a' : '#ff4d5e', tw2 = k.txt.length * 6.6 + 12, lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2);
+    s += `<circle cx="${x}" cy="${y}" r="5" fill="${c}" stroke="#0f0d0b" stroke-width="2"/><rect x="${lx - tw2 / 2}" y="${y - 30}" width="${tw2}" height="18" rx="5" fill="${c}"/><text x="${lx}" y="${y - 17.5}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${k.ok == null ? '#1a0d00' : k.ok ? '#032313' : '#fff'}">${esc(k.txt)}</text>`; }
+  s += `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="#fff"/>` + (modo === 'abierta' || modo === 'saldo' ? `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="none" stroke="#fff"><animate attributeName="r" values="4;11" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.6s" repeatCount="indefinite"/></circle>` : '');
+  s += `<rect x="${w - pr + 6}" y="${Y(last) - 11}" width="${pr - 8}" height="22" rx="6" fill="${col}"/><text x="${w - pr / 2 + 2}" y="${Y(last) + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${up ? '#032313' : '#fff'}">${nf(last)} $</text>`;
+  const fT = t1 - t0 < 15 * 60000 ? hms : hm;
+  s += [t0, (t0 + t1) / 2, t1].map((t, j) => `<text x="${X(t)}" y="${H - 6}" font-size="10.5" fill="#6f655a" text-anchor="${['start', 'middle', 'end'][j]}">${fT(t)}</text>`).join('');
+  s += `<g id="hv" opacity="0"><line id="hvl" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)"/><circle id="hvc" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.5"/></g><rect x="${pl}" y="0" width="${w - pl - pr}" height="${H}" fill="transparent" id="hz"/>`;
+  box.innerHTML = `<svg viewBox="0 0 ${w} ${H}">${s}</svg><div class="tip" id="tip"></div>`;
+  // Pasar el ratón: hora y valor en ese momento
+  const hz = $('hz'), tip = $('tip');
+  const ver = (mx) => {
+    const t = t0 + ((mx - pl) / (w - pl - pr)) * (t1 - t0); let i = 0; for (let k = 1; k < ts.length; k++) if (Math.abs(ts[k] - t) < Math.abs(ts[i] - t)) i = k;
+    const x = X(ts[i]), y = Y(vs[i]); $('hvl').setAttribute('x1', x); $('hvl').setAttribute('x2', x); $('hvc').setAttribute('cx', x); $('hvc').setAttribute('cy', y); $('hv').setAttribute('opacity', 1);
+    tip.innerHTML = `<b>${nf(vs[i])} $</b> · ${hms(ts[i])}${modo !== 'saldo' ? ` · <span class="${vs[i] >= base ? 'up' : 'dn'}">${pct(vs[i] / base - 1)}</span>` : ''}`; tip.style.opacity = 1;
+    tip.style.left = Math.min(Math.max(x, 70), w - 70) + 'px'; tip.style.top = Math.max(0, y - 44) + 'px';
+  };
+  hz.onmousemove = (ev) => { const r = hz.ownerSVGElement.getBoundingClientRect(); box._mx = ((ev.clientX - r.left) / r.width) * w; ver(box._mx); };
+  hz.onmouseleave = () => { box._mx = null; $('hv').setAttribute('opacity', 0); tip.style.opacity = 0; };
+  if (box._mx != null) ver(box._mx);
 }
 
 // ---------- Registro tipo terminal ----------
@@ -466,16 +500,16 @@ function registro(S) {
   const ev = [];
   for (const e of S.evaluadas) {
     if (e.decision === 'compra') continue; // la compra sale con su importe
-    ev.push({ k: 'e' + e.id + e.t, t: e.t, tag: e.decision === 'poco' ? ['low', 'BAJO'] : ['', 'VETO'], n: e.nombre, rt: ['', 'descarta'], why: e.decision === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : [COD[e.vetos[0]], e.votos?.[e.vetos[0]]?.txt].filter(Boolean).join(' · ') });
+    ev.push({ k: 'e' + e.id + e.t, t: e.t, tag: ['', 'NO COMPRA'], n: e.nombre, rt: ['', e.decision === 'poco' ? 'consenso bajo' : 'la veta ' + (NOM[e.vetos[0]] || '')], why: e.decision === 'poco' ? `consenso ${nf(e.consenso)} < ${nf(S.reglas.consenso)}` : [COD[e.vetos[0]], e.votos?.[e.vetos[0]]?.txt].filter(Boolean).join(' · ') });
   }
   const ops = [...L.cerradas]; if (S.abierta) ops.push({ ...S.abierta, abierta: S.abierta.t, viva: true });
   for (const o of ops) {
-    ev.push({ k: 'b' + o.id + o.abierta, t: o.abierta, tag: ['buy', 'COMPRA'], n: o.nombre, rt: ['or', usd(o.invertido)], why: `nadie la veta · consenso ${nf(o.consenso ?? 0)}` });
-    if (!o.viva) ev.push({ k: 's' + o.id + o.cerrada, t: o.cerrada, tag: o.resultado >= 0 ? ['sell', 'VENTA'] : ['stop', 'STOP'], n: o.nombre, rt: [o.resultado >= 0 ? 'up' : 'dn', usd(o.resultado, true)], why: o.motivo });
+    ev.push({ k: 'b' + o.id + o.abierta, t: o.abierta, tag: ['buy', 'COMPRA'], n: o.nombre, rt: ['or', usd(o.invertido)], why: `los 8 agentes en verde · consenso ${nf(o.consenso ?? 0)}` });
+    if (!o.viva) ev.push({ k: 's' + o.id + o.cerrada, t: o.cerrada, tag: o.resultado >= 0 ? ['sell', 'VENDE'] : ['stop', 'VENDE'], n: o.nombre, rt: [o.resultado >= 0 ? 'up' : 'dn', usd(o.resultado, true)], why: o.motivo });
   }
   ev.sort((a, b) => b.t - a.t);
   const box = $('log');
-  $('lnn').textContent = `${ev.length} líneas`;
+  $('lnn').textContent = 'tail -f rueda.log';
   if (!ev.length) { box.innerHTML = '<div class="empty">Esperando la primera revisión…</div>'; return; }
   const first = !box.querySelector('.ln');
   const html = (x, nueva) => `<div class="ln${nueva ? ' new' : ''}"><div class="r1"><span class="t">${hm(x.t)}</span><span class="pill ${x.tag[0]}">${x.tag[1]}</span><span class="nm">${av(x.n)}$${esc(x.n.toUpperCase())}</span><span class="rt ${x.rt[0]}">${esc(x.rt[1])}</span></div><div class="why">└ ${esc(x.why)}</div></div>`;
