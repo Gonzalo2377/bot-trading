@@ -30,7 +30,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.15, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 10, descanso: 10,
+  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 10, descanso: 10,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
