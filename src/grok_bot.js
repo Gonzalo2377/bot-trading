@@ -29,7 +29,7 @@ const AGENTES = {
 
 const nuevo = () => ({
   inicio: Date.now(), cash: REGLAS.capital, abiertas: {}, cerradas: [], curva: [[Date.now(), REGLAS.capital]], mensajes: [],
-  vistos: {}, pasan: {}, comisiones: 0, deslizamiento: 0, pausado: false, agentes: Object.fromEntries(Object.keys(AGENTES).map((k) => [k, { t: 0, txt: 'Esperando…' }])), reglas: REGLAS,
+  vistos: {}, pasan: {}, watch: {}, comisiones: 0, deslizamiento: 0, pausado: false, agentes: Object.fromEntries(Object.keys(AGENTES).map((k) => [k, { t: 0, txt: 'Esperando…' }])), reglas: REGLAS,
 });
 let E;
 try { E = JSON.parse(await fs.readFile(FILE, 'utf8')); } catch { E = nuevo(); }
@@ -207,7 +207,7 @@ http.createServer(async (req, res) => {
     }));
   }
   if (req.method === 'POST' && u.pathname === '/pausa') { E.pausado = !E.pausado; decir('logger', E.pausado ? 'Bot en pausa: no compra nada nuevo (Risk sigue vigilando).' : 'Bot en marcha otra vez.'); await guardar(); return res.writeHead(204).end(); }
-  if (req.method === 'POST' && u.pathname === '/reiniciar') { E = { ...nuevo(), nmsg: E.nmsg, prox: E.prox, fase: '' }; decir('logger', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
+  if (req.method === 'POST' && u.pathname === '/reiniciar') { E = { ...nuevo(), nmsg: E.nmsg, prox: E.prox, fase: '', watch: E.watch || {} }; /* sigue vigilando las monedas nuevas que ya tenía */ decir('logger', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
   if (u.pathname === '/' || u.pathname === '/index.html') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await fs.readFile(path.join(ROOT, 'src', 'grok.html')));
   res.writeHead(404).end();
 }).listen(PORT, '127.0.0.1', () => console.log(`Bot del vídeo (dinero ficticio): http://localhost:${PORT}`));
