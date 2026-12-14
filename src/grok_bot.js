@@ -6,6 +6,7 @@
 //   EXECUTOR  compra con el 10 % del dinero, contando comisión y deslizamiento
 //   RISK      cada 20 s: vende si cae un 8 %; si llega a +15 %, la deja correr y vende si cae un 10 % desde lo más alto.
 //             Si se llevan el dinero de la moneda (rug pull), vende por lo poco que quede.
+//             Cada minuto pregunta a Jupiter cuánto daría de verdad por cada una: si nadie la compra, la da por perdida.
 //   LOGGER    lo apunta todo
 // No toca dinero real: no hay cartera, ni claves, ni órdenes. Solo lee precios públicos.
 //   node src/grok_bot.js      →  http://localhost:8790
@@ -222,6 +223,28 @@ async function cadena() {
   decir('logger', `Apunto la compra de ${elegida.nombre}. Abiertas: ${Object.keys(E.abiertas).length}.`);
 }
 
+// VENTA REAL: cada minuto pregunta a Jupiter cuánto se recibiría de verdad vendiendo cada moneda abierta. GeckoTerminal a veces
+// se queda con los datos del último momento con vida (precio y dinero dentro congelados): así una moneda muerta (CCB) parecía
+// valer lo mismo que al comprarla. Si dos veces seguidas no hay a quién vendérsela, o darían menos del 10 % de lo que dice
+// GeckoTerminal, se da por perdida y se vende por lo que dé Jupiter.
+const JUP = 'https://lite-api.jup.ag', SOL = 'So11111111111111111111111111111111111111112';
+async function jup(url) {
+  try { const r = await fetch(url, { signal: AbortSignal.timeout(10000) }); return { status: r.status, j: r.ok ? await r.json() : null }; } catch { return { status: 0, j: null }; }
+}
+async function ventaReal(p) {
+  if (Date.now() - (p.jupT || 0) < 60000) return;
+  p.jupT = Date.now();
+  if (p.dec == null) { const { j } = await jup(`${JUP}/tokens/v2/search?query=${p.token || p.id}`); const d = j?.find?.((x) => x.id === (p.token || p.id))?.decimals; if (d == null) return; p.dec = d; }
+  const { j: pj } = await jup(`${JUP}/price/v3?ids=${SOL}`), sol = +pj?.[SOL]?.usdPrice; if (!(sol > 0)) return;
+  const { status, j } = await jup(`${JUP}/swap/v1/quote?inputMint=${p.token || p.id}&outputMint=${SOL}&amount=${BigInt(Math.floor(p.qty * 10 ** p.dec))}&slippageBps=1500`);
+  if (status !== 400 && !j?.outAmount) return; // Jupiter no responde: lo intento en el próximo minuto
+  const real = status === 400 ? 0 : (Number(j.outAmount) / 1e9) * sol, dice = cobrable(p.qty * p.ultimo, p.liq ?? 1e12);
+  if (real >= dice * 0.1) { p.malJup = 0; return; }
+  if ((p.malJup = (p.malJup || 0) + 1) < 2) return;
+  vender(p, real / p.qty, status === 400 ? 'nadie la compra: Jupiter no encuentra a quién vendérsela (GeckoTerminal tenía el precio congelado). Era una trampa'
+    : `nadie la compra: Jupiter solo daría ${usd(real)} por ella y GeckoTerminal decía ${usd(dice)} (tenía el precio congelado). Era una trampa`);
+}
+
 // Cada 20 s: Risk vigila las abiertas con su precio de ahora
 async function vigilar() {
   const ids = Object.keys(E.abiertas), antes = E.cerradas.length;
@@ -249,6 +272,7 @@ async function vigilar() {
       else if (precio > p.pico) { if (!activa && precio >= p.entrada * (1 + REGLAS.activa)) decir('risk', `${p.nombre} ya va +15 %: la dejo correr.`, 'bien'); p.pico = precio; }
     }
   }
+  for (const p of Object.values(E.abiertas)) await ventaReal(p);
   E.curva.push([Date.now(), +valor().toFixed(4)]);
   if (E.curva.length > 20000) E.curva.splice(1, 2);
   if (E.cerradas.length === antes) E.agentes.risk = { t: Date.now(), txt: ids.length ? `Vigilo ${ids.length} abierta${ids.length > 1 ? "s" : ""} cada 20 s: ninguna ha tocado el stop.` : "Nada abierto que vigilar." };
