@@ -124,7 +124,7 @@
   /* Los 7 pasos como tarjetas en cadena: se iluminan hasta donde ha llegado el bot de verdad */
   :root { --s1:#4c8dff; --s2:#a78bfa; --s3:#f5a524; --s4:#f472b6; --s5:#fb7185; --s6:#2dd4bf; --s7:#94a3b8; }
   :root[data-theme="light"] { --s1:#2563eb; --s2:#7c3aed; --s3:#d48806; --s4:#db2777; --s5:#e11d48; --s6:#0d9488; --s7:#64748b; }
-  .flow { padding: 18px 20px 20px; margin-top: 18px; }
+  .flow { position: relative; padding: 18px 20px 20px; margin-top: 18px; }
   .flow-h { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .flow-h h3 { margin: 0; font-size: 15px; letter-spacing: -.1px; } .flow-h .sub { color: var(--text-2); font-size: 13px; }
   .cyc { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; }
@@ -159,7 +159,7 @@
   @media (max-width: 760px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cyc { margin-left: 0; } }
   @media (max-width: 420px) { .steps { grid-template-columns: 1fr; } .step .r { min-height: 0; } }
   /* La cadena en 3D: cada moneda es una caja que recorre los pasos; la que se descarta baja a la cinta de vuelta, que la devuelve al principio */
-  .planta { position: relative; height: 262px; margin: 16px -20px -20px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); overflow: hidden;
+  .planta { position: relative; height: 262px; margin: 0 -20px -20px; border-radius: 0 0 var(--r) var(--r); overflow: hidden;
     perspective: 1100px; perspective-origin: 50% -60%; background: color-mix(in srgb, var(--surface-3) 75%, var(--surface)); }
   .ct-mundo { position: absolute; left: 0; right: 0; top: 0; height: 196px; transform-style: preserve-3d; transform-origin: 50% 100%; transform: translateY(58px) rotateX(46deg); }
   .ct-mundo * { transform-style: preserve-3d; }
@@ -200,7 +200,11 @@
   .ct-n { font-size: 12px; font-weight: 800; color: var(--bad-text); white-space: nowrap; }
   .ct-n:empty { display: none; }
   .ct-rot { font-size: 12px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
-  @media (max-width: 1180px), (prefers-reduced-motion: reduce) { .planta { display: none; } }
+  /* poste que une cada tarjeta con su puesto de la cinta */
+  .ct-poste { position: absolute; width: 8px; z-index: 1; pointer-events: none; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, #6d747e, #e9ecef 45%, #a3aab3 60%, #5d646d); }
+  .ct-poste::before { content: ''; position: absolute; top: -2px; left: -9px; right: -9px; height: 5px; border-radius: 2px; background: #5a616b; }
+  .ct-poste::after { content: ''; position: absolute; bottom: -3px; left: -5px; right: -5px; height: 5px; border-radius: 2px; background: #3b4148; }
+  @media (max-width: 1180px), (prefers-reduced-motion: reduce) { .planta, .ct-poste { display: none; } }
 
   /* ---------- Rejilla principal ---------- */
   .main { display:grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 18px; }
@@ -1000,9 +1004,9 @@ const YM = 52, YR = 150, RG = 24, DX = 0, GAP = 52, VEL = 140, XL = 64, GH = 50,
 const plano = (x, y, w, h, z, cls, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:translateZ(${z}px)${extra}"></div>`;
 const dePie = (x, y, w, h, z, cls, dentro = '') => `<div class="ct-pie ${cls}" style="left:${x}px;top:${y - h}px;width:${w}px;height:${h}px;transform:translateZ(${z}px) rotateX(-90deg)">${dentro}</div>`;
 const cuelga = (x, y, w, h, cls) => `<div class="ct-cuelga ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotateX(-90deg)"></div>`;
-function montarCadena() {
+function montarCadena(fijas) {
   const pl = $('planta'), W = pl.clientWidth, b = pl.getBoundingClientRect();
-  CT.W = W; CT.X = [...$('steps').querySelectorAll('.step')].map((c) => { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - b.left; });
+  CT.W = W; CT.X = fijas || [...$('steps').querySelectorAll('.step')].map((c) => { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - b.left; });
   const X = CT.X, R = (YR - YM) / 2, fin = W + 40, finV = X[6] + DX + 34;
   const camino = `M${finV} ${YR} L${XL} ${YR} A${R} ${R} 0 0 1 ${XL} ${YM} L${fin} ${YM}`;
   const rampa = (x) => `<rect x="${x - 18}" y="${YM + RG}" width="36" height="${YR - YM - 2 * RG}" fill="url(#ctRod)"/><rect x="${x - 21}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/><rect x="${x + 17}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/>`;
@@ -1011,7 +1015,7 @@ function montarCadena() {
   const yb = YM - RG - 5;
   const portico = (x, i) => dePie(x - 20, yb, 7, GH, 0, 'ct-acero') + dePie(x + 13, yb, 7, GH, 0, 'ct-acero')
     + plano(x - 20, yb - 3, 40, YM - yb + 6, GH, 'ct-acero-v') + dePie(x - 20, YM + 3, 40, 6, GH - 6, 'ct-acero')
-    + plano(x - 36, YM - 10, 72, 22, GH - 4, 'ct-oscuro') + dePie(x - 36, YM + 12, 72, 24, GH - 28, 'ct-oscuro-f', `<span class="ct-paso">PASO ${i + 1}</span><i class="ct-lamp" data-i="${i}"></i>`)
+    + plano(x - 36, YM - 10, 72, 22, GH - 4, 'ct-oscuro ct-cab') + dePie(x - 36, YM + 12, 72, 24, GH - 28, 'ct-oscuro-f', `<span class="ct-paso">PASO ${i + 1}</span><i class="ct-lamp" data-i="${i}"></i>`)
     + dePie(x - 20, YM + 1, 40, GH - 29, 0, 'ct-laser', '<i></i>');
   // Empujador de cada rampa: cilindro detrás de la cinta, vástago y pala roja que barre la cinta hacia delante
   const empuja = (x) => plano(x - 11, 4, 22, yb - 4, 16, 'ct-acero-v') + dePie(x - 11, yb, 22, 16, 0, 'ct-acero')
@@ -1049,11 +1053,28 @@ function empujar(k, fuera) {
 function cadena() {
   const pl = $('planta'); if (!pl || !pl.clientWidth) return;
   const nuevas = [...CT.dest.keys()].join();
-  if (pl.clientWidth !== CT.W || nuevas !== CT.syms) { CT.syms = nuevas; montarCadena(); }
+  if (pl.clientWidth !== CT.W || nuevas !== CT.syms) { CT.syms = nuevas; CT.alineado = 0; montarCadena(); }
+  alinear();
   CT.lamp.forEach((l, i) => (l.className = 'ct-lamp ' + (CT.luz[i] || '')));
   const cuenta = Array(7).fill(0); for (const d of CT.dest.values()) if (d.fuera) cuenta[d.k]++;
   CT.n.forEach((e, i) => setText(e, cuenta[i] ? `↓ ${cuenta[i]}` : ''));
   if (!CT.vivo) { CT.vivo = true; requestAnimationFrame(moverCadena); }
+}
+// Cada puesto justo debajo de su tarjeta (la perspectiva los acerca al centro: se corrige una vez midiendo dónde salen)
+// y un poste que baja de la tarjeta a su detector, para que tarjeta y puesto sean una sola máquina
+function alinear() {
+  const pl = $('planta'), fl = pl.parentElement, cards = [...$('steps').querySelectorAll('.step')], cabs = [...pl.querySelectorAll('.ct-cab')];
+  if (cabs.length !== cards.length || cards.length < 2) return;
+  const cx = (r) => r.left + r.width / 2, c = cards.map((e) => e.getBoundingClientRect()), h = cabs.map((e) => e.getBoundingClientRect());
+  if (!CT.alineado) {
+    CT.alineado = 1;
+    const n = h.length - 1, k = (cx(h[n]) - cx(h[0])) / (CT.X[n] - CT.X[0]);
+    if (k > 0 && h.some((r, i) => Math.abs(cx(r) - cx(c[i])) > 1)) { montarCadena(CT.X.map((x, i) => x + (cx(c[i]) - cx(h[i])) / k)); return alinear(); }
+  }
+  const b = fl.getBoundingClientRect();
+  let ps = [...fl.querySelectorAll(':scope > .ct-poste')];
+  if (ps.length !== cards.length) { ps.forEach((p) => p.remove()); ps = cards.map(() => fl.appendChild(Object.assign(document.createElement('div'), { className: 'ct-poste' }))); }
+  ps.forEach((p, i) => { const top = c[i].bottom - b.top, fin = h[i].top - b.top + 6; p.style.cssText = `left:${(cx(c[i]) - b.left - 4).toFixed(1)}px;top:${top.toFixed(1)}px;height:${Math.max(0, fin - top).toFixed(1)}px`; });
 }
 function moverCadena(t) {
   requestAnimationFrame(moverCadena);
