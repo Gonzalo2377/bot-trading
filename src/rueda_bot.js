@@ -7,7 +7,8 @@
 //   Jupiter        el precio real al que se compraría y se vendería (si no hay a quién venderla, lo dice)
 //   Solana         cuántas monedas le quedan al creador y a la mayor cartera, para vender si empiezan a vender
 // Los agentes:
-//   SCOUT      cada 30 s mira las monedas nuevas de Solana (datos de DexScreener) y pasa a la rueda las que mueven dinero de verdad
+//   SCOUT      cada 30 s mira las monedas nuevas de Solana (sus 3 primeras horas) y, cada 3 min, las que están en tendencia en GeckoTerminal
+//              (de menos de 24 h); con datos de DexScreener pasa a la rueda las que mueven dinero de verdad
 //   MINT       veta si el creador puede fabricar más monedas o congelar las de los demás
 //   LIQUIDEZ   veta si el creador puede sacar el dinero del mercado (debe estar bloqueado o quemado)
 //   CREADOR    veta si el creador guarda muchas monedas o tiene estafas anteriores; con la moneda comprada, vigila si vende
@@ -30,7 +31,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10, subidaMax: 2.5,
+  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 180, tendencia: 3, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10, subidaMax: 2.5,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
@@ -219,18 +220,36 @@ async function evaluar(c, inv) {
 // ---------- Cada vuelta (30 s): Scout → rueda → Ejecutor ----------
 async function cadena() {
   if (E.pausado) return;
-  const j = await gt(`${GT}/new_pools?page=1`);
+  // Cada 3 min, esa vuelta pide a GeckoTerminal las que están en tendencia en vez de las nuevas (así no le pide más que antes;
+  // la lista de nuevas cubre unos 3 min, así que saltarse una vuelta no pierde ninguna)
+  const toca = !(E.tendT > Date.now() - REGLAS.tendencia * 60000);
+  const j = toca ? null : await gt(`${GT}/new_pools?page=1`);
   let nuevas = 0;
   for (const x of j?.data || []) {
     const a = x.attributes;
     if (!E.watch[a.address]) nuevas++;
     E.watch[a.address] = { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), nombre: limpia(a.name.replace(/ \/ .*$/, '')), creada: Date.parse(a.pool_created_at) };
   }
-  for (const [k, w] of Object.entries(E.watch)) if (Date.now() - w.creada > REGLAS.vigila * 60000) delete E.watch[k];
-  const ids = Object.keys(E.watch).slice(-300), pools = [];
+  // En tendencia: las que más se mueven en GeckoTerminal ahora mismo, aunque se crearan hace horas (hasta 24 h). Se vigilan 30 min desde la última vez que salen.
+  let tend = 0;
+  if (toca) {
+    const tj = await gt(`${GT}/trending_pools?duration=${(E.tendN = (E.tendN || 0) + 1) % 2 ? '5m' : '1h'}`);
+    if (tj?.data) {
+      E.tendT = Date.now();
+      for (const x of tj.data) {
+        const a = x.attributes, creada = Date.parse(a.pool_created_at);
+        if (!(Date.now() - creada < 24 * 3600e3)) continue;
+        if (!E.watch[a.address] || E.watch[a.address].hasta) tend++;
+        E.watch[a.address] = { ...(E.watch[a.address] || { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), nombre: limpia(a.name.replace(/ \/ .*$/, '')), creada }), hasta: Date.now() + 30 * 60000 };
+      }
+    }
+  }
+  for (const [k, w] of Object.entries(E.watch)) if (Date.now() > Math.max(w.creada + REGLAS.vigila * 60000, w.hasta || 0)) delete E.watch[k];
+  const enTend = Object.values(E.watch).filter((w) => w.hasta && Date.now() - w.creada > REGLAS.vigila * 60000).length;
+  const ids = Object.keys(E.watch).slice(-1800), pools = [];
   // DexScreener: los datos de todas a la vez (deja ~300 consultas por minuto, frente a ~30 de GeckoTerminal) y su dinero dentro es más fiable
   const lotes = []; for (let k = 0; k < ids.length; k += 30) lotes.push(ids.slice(k, k + 30));
-  const rs = await Promise.all(lotes.map((l) => json(`https://api.dexscreener.com/latest/dex/pairs/solana/${l.join(',')}`)));
+  const rs = []; for (let k = 0; k < lotes.length; k += 10) rs.push(...await Promise.all(lotes.slice(k, k + 10).map((l) => json(`https://api.dexscreener.com/latest/dex/pairs/solana/${l.join(',')}`))));
   for (const { j: r } of rs) for (const x of r?.pairs || []) {
     const w = E.watch[x.pairAddress]; if (!w) continue;
     E.vistos[x.pairAddress] = 1;
@@ -240,7 +259,7 @@ async function cadena() {
   const ahora = Date.now();
   const cand = pools.filter((p) => p.vol >= REGLAS.volMin && (p.liq >= REGLAS.liqMin || (p.liq == null && p.dex === 'pumpfun')) && !E.negra[p.id] && !(E.espera[p.id] > ahora) && !E.abiertas.some((x) => x.id === p.id))
     .sort((a, b) => b.vol - a.vol).filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i);
-  decir('scout', `${j ? `${nuevas} monedas nuevas desde la última vuelta.` : 'GeckoTerminal está saturado: sigo con las que ya tenía.'} Vigilo ${pools.length} creadas en los últimos ${REGLAS.vigila} min; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
+  decir('scout', `${j ? `${nuevas} monedas nuevas desde la última vuelta.` : toca && E.tendT > Date.now() - 60000 ? 'Esta vuelta miro las que están en tendencia.' : 'GeckoTerminal está saturado: sigo con las que ya tenía.'} Vigilo ${pools.length}: las creadas en las últimas ${REGLAS.vigila / 60} h${enTend ? ` y ${enTend} más antiguas en tendencia` : ''}${tend ? ` (${tend} nuevas en tendencia)` : ''}; ${cand.length} mueven más de 40.000 $ en 1 h con dinero dentro.`);
   E.ronda = { t: Date.now(), n: cand.length, vigiladas: pools.length };
   if (E.abiertas.length >= REGLAS.maxAbiertas) return decir('executor', `Ya tengo ${E.abiertas.length} monedas (${E.abiertas.map((p) => p.nombre).join(', ')}), el máximo. Solo las vigilo.`);
   if (!cand.length) return;
