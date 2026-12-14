@@ -7,7 +7,7 @@
 //   Jupiter        el precio real al que se compraría y se vendería (si no hay a quién venderla, lo dice)
 //   Solana         cuántas monedas le quedan al creador y a la mayor cartera, para vender si empiezan a vender
 // Los agentes:
-//   SCOUT      cada 30 s mira las monedas nuevas de Solana (sus 3 primeras horas) y, cada 3 min, las que están en tendencia en GeckoTerminal
+//   SCOUT      cada 30 s mira las monedas nuevas de Solana (sus 3 primeras horas) y, cada 3 min, las que están en tendencia en GeckoTerminal (también viejas que despiertan, si valen menos de 10 M $)
 //              (de menos de 24 h); con datos de DexScreener pasa a la rueda las que mueven dinero de verdad
 //   MINT       veta si el creador puede fabricar más monedas o congelar las de los demás
 //   LIQUIDEZ   veta si el creador puede sacar el dinero del mercado (debe estar bloqueado o quemado)
@@ -31,7 +31,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 180, tendencia: 3, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10, subidaMax: 2.5,
+  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 180, tendencia: 3, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10, subidaMax: 2.5, tendMcap: 10e6,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
@@ -230,7 +230,9 @@ async function cadena() {
     if (!E.watch[a.address]) nuevas++;
     E.watch[a.address] = { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), nombre: limpia(a.name.replace(/ \/ .*$/, '')), creada: Date.parse(a.pool_created_at) };
   }
-  // En tendencia: las que más se mueven en GeckoTerminal ahora mismo, aunque se crearan hace horas (hasta 24 h). Se vigilan 30 min desde la última vez que salen.
+  // En tendencia: las que más se mueven en GeckoTerminal ahora mismo, aunque se crearan hace horas o meses (las viejas que despiertan).
+  // De más de 24 h solo las que valen menos de 10 M $ (antes de que entren los grandes "calls"); así quedan fuera también ETH, ZEC y compañía.
+  // Se vigilan 30 min desde la última vez que salen.
   let tend = 0;
   if (toca) {
     const tj = await gt(`${GT}/trending_pools?duration=${(E.tendN = (E.tendN || 0) + 1) % 2 ? '5m' : '1h'}`);
@@ -238,7 +240,8 @@ async function cadena() {
       E.tendT = Date.now();
       for (const x of tj.data) {
         const a = x.attributes, creada = Date.parse(a.pool_created_at);
-        if (!(Date.now() - creada < 24 * 3600e3)) continue;
+        const mc = +a.market_cap_usd || +a.fdv_usd;
+        if (!(Date.now() - creada < 24 * 3600e3) && !(mc < REGLAS.tendMcap)) continue;
         if (!E.watch[a.address] || E.watch[a.address].hasta) tend++;
         E.watch[a.address] = { ...(E.watch[a.address] || { token: x.relationships.base_token.data.id.replace(/^solana_/, ''), nombre: limpia(a.name.replace(/ \/ .*$/, '')), creada }), hasta: Date.now() + 30 * 60000 };
       }
