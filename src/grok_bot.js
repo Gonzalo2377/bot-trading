@@ -119,6 +119,25 @@ async function autocompra(pool) {
   return { pares: par / tot, mismo: mismo / tot };
 }
 
+// Monedas copia: cuando una moneda tiene tirón, salen otras con el mismo nombre (DOF, 14/12: la falsa estuvo 6 h quieta y se llevaron el dinero).
+// Busca en DexScreener (no gasta turnos de GeckoTerminal) otras monedas de Solana con el mismo símbolo. Si alguna tiene 3 veces más dinero dentro
+// que esta, y ese dinero es de verdad (mueve en 24 h al menos el 10 % de lo que tiene dentro), esta es la copia. Sin datos, no veta.
+const simbolo = (s) => String(s || '').trim().replace(/^\$/, '').toLowerCase();
+async function copia(c, real) {
+  try {
+    const r = await fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(c.nombre)}`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return null;
+    const por = {};
+    for (const p of (await r.json()).pairs || []) {
+      if (p.chainId !== 'solana' || simbolo(p.baseToken?.symbol) !== simbolo(c.nombre)) continue;
+      const t = (por[p.baseToken.address] ||= { liq: 0, vol: 0 }); t.liq += +p.liquidity?.usd || 0; t.vol += +p.volume?.h24 || 0;
+    }
+    const mia = Math.max(real || 0, por[c.id]?.liq || 0);
+    const otra = Object.entries(por).filter(([k, t]) => k !== c.id && t.liq >= mia * 3 && t.liq >= REGLAS.liqMin && t.vol >= t.liq * 0.1).sort((a, b) => b[1].liq - a[1].liq)[0];
+    return otra ? { liq: otra[1].liq, mia } : null;
+  } catch { return null; }
+}
+
 // Deslizamiento en un mercado tipo Uniswap: cuanto más grande es la compra frente al dinero del mercado, peor precio
 const desliz = (inv, liq) => REGLAS.deslizBase + inv / Math.max(liq / 2, 1);
 
@@ -183,6 +202,9 @@ async function cadena() {
     // (p. ej. el de pump.fun justo cuando la moneda se gradúa y se muda a otro, o cuando se lo han llevado)
     const tk = await pedir(`${API}/tokens/multi/${c.id}`), real = +tk?.data?.[0]?.attributes?.total_reserve_in_usd;
     if (!(real >= REGLAS.liqMin)) { decir('risk', `Veto la compra de ${c.nombre}: dice tener ${usd(c.liq)} dentro, pero de verdad le quedan ${Number.isFinite(real) ? usd(real) : 'no se sabe'}.`, 'mal'); continue; }
+    // Copia: otra moneda con el mismo nombre y mucho más dinero dentro (de verdad: que también se mueva). Si la hay, esta es la imitación.
+    const cp = await copia(c, real);
+    if (cp) { decir('risk', `Veto la compra de ${c.nombre}: es una copia. Hay otra moneda que se llama igual con ${Math.round(cp.liq).toLocaleString('es-ES')} $ dentro, y esta solo tiene ${Math.round(cp.mia).toLocaleString('es-ES')} $.`, 'mal'); continue; }
     // RugCheck: si no la puede revisar o ve algún peligro grave, no se compra
     const rc = await rugcheck(c.id);
     if (!rc) { decir('risk', `Veto la compra de ${c.nombre}: RugCheck no ha podido revisarla y sin revisar no compro.`, 'mal'); continue; }
