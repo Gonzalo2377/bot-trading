@@ -107,6 +107,7 @@
   .op { flex: none; display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 11px; background: rgba(255,255,255,.015); cursor: pointer; text-align: left; font-size: 10.5px; color: var(--text-3); transition: border-color .2s, background .2s; } .op b { font-size: 12.5px; color: var(--text); } .op:hover { border-color: var(--text-4); } .op.on { border-color: var(--or); background: var(--or-soft); }
   .tag b { font-weight: 800; } .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .chart text { font-family: var(--mono); }
+  .ph .lg { margin-left: auto; font: 10.5px var(--mono); color: var(--text-3); white-space: nowrap; } .ph .lg i { font-style: normal; margin-left: 8px; } .ph .lg .up { color: var(--gr); } .ph .lg .dn { color: var(--rd); }
   .log { height: 372px; overflow: hidden; padding: 6px 0 0; position: relative; }
   .log::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
   .ln { padding: 6px 16px 6px; border-top: 1px solid rgba(255,255,255,.03); font-size: 11.5px; }
@@ -450,7 +451,7 @@ function grafico(S) {
     : `Ahora <b>no tienes ninguna moneda comprada</b>: la rueda sigue buscando. Tienes <b>${usd(S.cash)}</b> libres.`);
   // Cabecera del gráfico
   const h = $('chh');
-  if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span>`);
+  if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span><span class="lg"><i class="up">●</i> vendida ganando <i class="dn">●</i> vendida perdiendo</span>`);
   else if (p) pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada ${S.reglas.mira} s</span><span class="tag">● COMPRADA AHORA</span>`);
   else pon(h, `${av(o.nombre)}<h3>$${esc(o.nombre.toUpperCase())}</h3><span class="m">de ${hms(o.abierta)} a ${hms(o.cerrada)} · ${dura(o.cerrada - o.abierta)}</span><span class="tag off">VENDIDA · <b class="${o.resultado >= 0 ? 'up' : 'dn'}">${usd(o.resultado, true)}</b></span>`);
   // Botones: saldo, la comprada y las operaciones cerradas
@@ -464,7 +465,7 @@ function grafico(S) {
     pts = L.curva.length > 400 ? L.curva.filter((_, i, a) => i % Math.ceil(a.length / 400) === 0 || i === a.length - 1) : L.curva;
     base = S.reglas.capital; refs.push({ v: base, txt: `empezaste con ${nf(base, 0)} $`, col: '#8a7d6f' });
     const t0 = pts[0]?.[0] ?? 0;
-    for (const x of ops) if (x.cerrada >= t0) { const q = L.curva.find(([t]) => t >= x.cerrada) || L.curva.at(-1); marcas.push({ t: x.cerrada, v: q[1], txt: usd(x.resultado, true), ok: x.resultado >= 0 }); }
+    for (const x of ops) if (x.cerrada >= t0) { const q = pts.find(([t]) => t >= x.cerrada) || pts.at(-1); marcas.push({ t: q[0], tc: x.cerrada, v: q[1], txt: usd(x.resultado, true), ok: x.resultado >= 0, n: x.nombre, r: x.resultado, k: opKey(x) }); }
   } else {
     const q = p || o;
     pts = [...(q.hist || [])]; if (o) pts.push([o.cerrada, o.recibido]);
@@ -487,25 +488,34 @@ function grafico(S) {
   const last = vs.at(-1), up = last >= base, col = up ? '#36d98a' : '#ff4d5e';
   const line = pts.map(([t, v], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
   let s = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
-  for (const r of refs) { const y = Y(r.v); s += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="${r.col}" stroke-dasharray="4 5" opacity=".55"/><text x="${pl + (modo === 'saldo' ? 4 : 66)}" y="${y - 6}" font-size="11" fill="${r.col}" opacity=".9">${esc(r.txt)}</text>`; }
+  for (const r of refs) { const y = Y(r.v); s += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="${r.col}" stroke-dasharray="4 5" opacity=".55"/><text x="${modo === 'saldo' ? w - pr - 4 : pl + 66}" y="${y - 6}" font-size="11" fill="${r.col}" opacity=".9" text-anchor="${modo === 'saldo' ? 'end' : 'start'}">${esc(r.txt)}</text>`; }
   s += `<path d="${line} L${X(ts.at(-1))} ${H - pb} L${X(t0)} ${H - pb} Z" fill="url(#ar)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  for (const k of marcas) { const x = X(k.t), y = Y(k.v), c = k.ok == null ? '#ff8a1f' : k.ok ? '#36d98a' : '#ff4d5e', tw2 = k.txt.length * 6.6 + 12, lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2);
+  if (modo === 'saldo') {
+    const best = marcas.reduce((a, k) => (k.r > (a?.r ?? 0) ? k : a), null), worst = marcas.reduce((a, k) => (k.r < (a?.r ?? 0) ? k : a), null);
+    for (const k of marcas) s += `<circle cx="${X(k.t)}" cy="${Y(k.v)}" r="${Math.min(6, 3 + Math.abs(k.r) / 15).toFixed(1)}" fill="${k.ok ? '#36d98a' : '#ff4d5e'}" stroke="#0f0d0b" stroke-width="2"/>`;
+    const etq = (k, arriba) => { if (!k) return; const txt = `${k.n.toUpperCase()} ${k.txt}`, tw2 = txt.length * 6.4 + 14, x = X(k.t), y = Y(k.v), lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2 - 4), ly = arriba ? Math.max(2, y - 34) : Math.min(H - pb - 20, y + 14);
+      s += `<line x1="${x}" x2="${lx}" y1="${y + (arriba ? -7 : 7)}" y2="${arriba ? ly + 18 : ly}" stroke="${k.ok ? '#36d98a' : '#ff4d5e'}" opacity=".6"/><rect x="${lx - tw2 / 2}" y="${ly}" width="${tw2}" height="18" rx="5" fill="#16120e" stroke="${k.ok ? '#36d98a' : '#ff4d5e'}"/><text x="${lx}" y="${ly + 12.5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${k.ok ? '#36d98a' : '#ff6b79'}">${esc(txt)}</text>`; };
+    etq(best, true); etq(worst, false);
+  } else for (const k of marcas) { const x = X(k.t), y = Y(k.v), c = k.ok == null ? '#ff8a1f' : k.ok ? '#36d98a' : '#ff4d5e', tw2 = k.txt.length * 6.6 + 12, lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2);
     s += `<circle cx="${x}" cy="${y}" r="5" fill="${c}" stroke="#0f0d0b" stroke-width="2"/><rect x="${lx - tw2 / 2}" y="${y - 30}" width="${tw2}" height="18" rx="5" fill="${c}"/><text x="${lx}" y="${y - 17.5}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${k.ok == null ? '#1a0d00' : k.ok ? '#032313' : '#fff'}">${esc(k.txt)}</text>`; }
   s += `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="#fff"/>` + (p || modo === 'saldo' ? `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="none" stroke="#fff"><animate attributeName="r" values="4;11" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.6s" repeatCount="indefinite"/></circle>` : '');
   s += `<rect x="${w - pr + 6}" y="${Y(last) - 11}" width="${pr - 8}" height="22" rx="6" fill="${col}"/><text x="${w - pr / 2 + 2}" y="${Y(last) + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${up ? '#032313' : '#fff'}">${nf(last)} $</text>`;
   const fT = t1 - t0 < 15 * 60000 ? hms : hm;
-  s += [t0, (t0 + t1) / 2, t1].map((t, j) => `<text x="${X(t)}" y="${H - 6}" font-size="10.5" fill="#6f655a" text-anchor="${['start', 'middle', 'end'][j]}">${fT(t)}</text>`).join('');
-  s += `<g id="hv" opacity="0"><line id="hvl" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)"/><circle id="hvc" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.5"/></g><rect x="${pl}" y="0" width="${w - pl - pr}" height="${H}" fill="transparent" id="hz"/>`;
+  s += [0, .25, .5, .75, 1].map((f, j) => `<text x="${X(t0 + f * (t1 - t0))}" y="${H - 6}" font-size="10.5" fill="#6f655a" text-anchor="${j === 0 ? 'start' : j === 4 ? 'end' : 'middle'}">${fT(t0 + f * (t1 - t0))}</text>`).join('');
+  s += `<g id="hv" opacity="0"><line id="hvl" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)"/><circle id="hvc" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.5"/><circle id="hvm" r="9" fill="none" stroke="#fff" stroke-width="1.5" opacity="0"/></g><rect x="${pl}" y="0" width="${w - pl - pr}" height="${H}" fill="transparent" id="hz"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${w} ${H}">${s}</svg><div class="tip" id="tip"></div>`;
   // Pasar el ratón: hora y valor en ese momento
   const hz = $('hz'), tip = $('tip');
   const ver = (mx) => {
-    const t = t0 + ((mx - pl) / (w - pl - pr)) * (t1 - t0); let i = 0; for (let k = 1; k < ts.length; k++) if (Math.abs(ts[k] - t) < Math.abs(ts[i] - t)) i = k;
+    const cerca = modo === 'saldo' ? marcas.filter((k) => Math.abs(X(k.t) - mx) < 10).sort((a, b) => Math.abs(X(a.t) - mx) - Math.abs(X(b.t) - mx))[0] : null; box._cerca = cerca;
+    const t = cerca ? cerca.t : t0 + ((mx - pl) / (w - pl - pr)) * (t1 - t0); let i = 0; for (let k = 1; k < ts.length; k++) if (Math.abs(ts[k] - t) < Math.abs(ts[i] - t)) i = k;
     const x = X(ts[i]), y = Y(vs[i]); $('hvl').setAttribute('x1', x); $('hvl').setAttribute('x2', x); $('hvc').setAttribute('cx', x); $('hvc').setAttribute('cy', y); $('hv').setAttribute('opacity', 1);
-    tip.innerHTML = `<b>${nf(vs[i])} $</b> · ${hms(ts[i])}${modo !== 'saldo' ? ` · <span class="${vs[i] >= base ? 'up' : 'dn'}">${pct(vs[i] / base - 1)}</span>` : ''}`; tip.style.opacity = 1;
+    $('hvm').setAttribute('opacity', cerca ? 1 : 0); if (cerca) { $('hvm').setAttribute('cx', X(cerca.t)); $('hvm').setAttribute('cy', Y(cerca.v)); }
+    tip.innerHTML = cerca ? `${av(cerca.n)} <b>${esc(cerca.n.toUpperCase())}</b> vendida a las ${hms(cerca.tc)} · <span class="${cerca.ok ? 'up' : 'dn'}">${cerca.txt}</span><br><span style="color:#8a7d6f">saldo ${nf(cerca.v)} $ · clic para verla</span>` : `<b>${nf(vs[i])} $</b> · ${hms(ts[i])}${modo !== 'saldo' ? ` · <span class="${vs[i] >= base ? 'up' : 'dn'}">${pct(vs[i] / base - 1)}</span>` : ''}`; tip.style.opacity = 1;
     tip.style.left = Math.min(Math.max(x, 70), w - 70) + 'px'; tip.style.top = Math.max(0, y - 44) + 'px';
   };
   hz.onmousemove = (ev) => { const r = hz.ownerSVGElement.getBoundingClientRect(); box._mx = ((ev.clientX - r.left) / r.width) * w; ver(box._mx); };
+  hz.onclick = () => { if (box._cerca) { sel = box._cerca.k; grafico(window.__S); } };
   hz.onmouseleave = () => { box._mx = null; $('hv').setAttribute('opacity', 0); tip.style.opacity = 0; };
   if (box._mx != null) ver(box._mx);
 }
