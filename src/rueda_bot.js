@@ -133,6 +133,43 @@ function medirOps(j) {
   return { pares: par / tot, mismo: mismo / tot };
 }
 
+// ---------- COMPRAS FANTASMA: solo para medir, por detrás ----------
+// Cuando la rueda veta una moneda con UN solo agente en contra y consenso ≥ 0,85, la apunta como si la hubiera comprado y la sigue
+// con las mismas reglas de venta (stop −12 %, desde +15 % vende si cae un 10 % desde lo más alto), con su precio de venta real (Jupiter).
+// No toca el dinero, ni las operaciones, ni los gráficos, ni los mensajes: va a su propio archivo, data/rueda/fantasma.json.
+const FFILE = path.join(DIR, 'fantasma.json'), idaDe = new WeakMap();
+let F; try { F = JSON.parse(await fs.readFile(FFILE, 'utf8')); } catch { F = { abiertas: [], cerradas: [] }; }
+const guardarF = () => fs.mkdir(DIR, { recursive: true }).then(() => fs.writeFile(FFILE, JSON.stringify(F, null, 1))).catch(() => {});
+function fantasma(c, R, inv) {
+  if (F.abiertas.some((x) => x.id === c.id)) return;
+  const k = R.vetos[0], ida = idaDe.get(R), base = { id: c.id, pool: c.pool, nombre: c.nombre, t: Date.now(), consenso: R.consenso, veta: k, porque: R.votos[k]?.txt, votos: Object.fromEntries(Object.entries(R.votos).map(([a, v]) => [a, v.nota])) };
+  if (!ida?.out || ida.sinRuta) F.cerradas.unshift({ ...base, invertido: inv, recibido: null, motivo: 'Jupiter no podía comprarla' });
+  else F.abiertas.push({ ...base, invertido: inv, qty: ida.out, valor: inv, pico: inv, sinRuta: 0, hist: [[Date.now(), inv]] });
+  guardarF();
+}
+function cerrarF(p, recibido, motivo) {
+  F.abiertas = F.abiertas.filter((x) => x !== p);
+  F.cerradas.unshift({ ...p, recibido, resultado: recibido - p.invertido, pct: recibido / p.invertido - 1, cerrada: Date.now(), motivo, hist: p.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) });
+}
+async function vigilarF() {
+  if (!F.abiertas.length) return;
+  const sol = await precioSol(); if (!sol) return;
+  for (const p of [...F.abiertas]) {
+    const q = await cotiza(p.id, SOL, p.qty);
+    if (q?.sinRuta) { if (++p.sinRuta >= 2) cerrarF(p, 0, 'Jupiter ya no encuentra a quién venderla'); continue; }
+    if (!q) continue;
+    p.sinRuta = 0;
+    const v = (q.out / 1e9) * sol - REGLAS.gas;
+    if (v > p.valor * 10) continue; // salto increíble: igual que la rueda, no me lo creo
+    p.valor = v; p.hist.push([Date.now(), +v.toFixed(4)]); if (p.hist.length > 400) p.hist.splice(1, 1);
+    const activa = p.pico >= p.invertido * (1 + REGLAS.activa);
+    if (!activa && v <= p.invertido * (1 - REGLAS.stop)) cerrarF(p, v, 'cae un 12 %');
+    else if (activa && v <= p.pico * (1 - REGLAS.cola)) cerrarF(p, v, `cae un 10 % desde lo más alto (${pc(p.pico / p.invertido - 1)})`);
+    else if (v > p.pico) p.pico = v;
+  }
+  await guardarF();
+}
+
 // ---------- La rueda: cada agente vota con una nota de 0 a 1 y puede vetar ----------
 async function evaluar(c, inv) {
   const R = E.rueda = { id: c.id, pool: c.pool, nombre: c.nombre, t: Date.now(), fase: 'impulso', votos: {}, consenso: null, decision: null };
@@ -145,6 +182,7 @@ async function evaluar(c, inv) {
   // Sin sus operaciones (GeckoTerminal saturado) se reintenta siempre; si RugCheck no la puede revisar, tras 3 intentos cuenta como veto
   if (!ac || (!rc?.token && (E.reintentos[c.id] = (E.reintentos[c.id] || 0) + 1) <= 3)) { R.decision = 'reintento'; R.falta = falta; E.rueda = null; return R; }
   const vuelta = ida?.out ? await cotiza(c.id, SOL, ida.out) : null;
+  idaDe.set(R, ida); // para las compras fantasma (no se guarda en el estado ni sale en la web)
 
   // IMPULSO: con los datos que ya trae el Scout
   await paso('impulso');
@@ -289,6 +327,7 @@ async function cadena() {
     const R = await evaluar(c, inv);
     if (R.decision === 'reintento') { decir('scout', `${c.nombre}: aún no tengo ${R.falta.join(' ni ')}; la reviso en la siguiente vuelta.`); continue; }
     if (R.decision !== 'compra') E.espera[c.id] = Date.now() + REGLAS.descanso * 60000; // vetada: descansa antes de volver a la rueda
+    if (R.decision === 'veto' && R.vetos.length === 1 && R.consenso >= 0.85) fantasma(c, R, Math.max(inv, valor() * REGLAS.parte));
     if (R.decision === 'veto') { decir('executor', `${c.nombre}: ${R.vetos.length === 1 ? 'un agente la veta' : `la vetan ${R.vetos.length} agentes`} (consenso ${R.consenso.toFixed(2)}). No compro.`, 'mal'); continue; }
     if (R.decision === 'poco') { decir('executor', `${c.nombre}: nadie la veta, pero el consenso es ${R.consenso.toFixed(2)} y hace falta ${REGLAS.consenso.toFixed(2)}. No compro.`); continue; }
     if (inv < 1) { decir('executor', 'No queda dinero libre.'); return; }
@@ -354,6 +393,7 @@ async function vigilar() {
 }
 
 (async function bucle() { while (true) { const t = Date.now(); E.fase = 'cadena'; try { await cadena(); } catch (e) { decir('scout', 'Error en la vuelta: ' + e.message, 'mal'); } E.fase = ''; E.ultimaVuelta = Date.now() - t; E.prox.scan = Math.max(Date.now() + 2000, t + REGLAS.vuelta * 1000); await guardar(); await espera(E.prox.scan - Date.now()); } })();
+(async function bucle3() { while (true) { try { await vigilarF(); } catch {} await espera(10000); } })(); // compras fantasma, cada 10 s
 (async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('executor', 'Error vigilando: ' + e.message, 'mal'); } E.prox.risk = Date.now() + REGLAS.mira * 1000; await espera(REGLAS.mira * 1000); } })();
 
 http.createServer(async (req, res) => {
