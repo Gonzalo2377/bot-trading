@@ -159,9 +159,9 @@
   @media (max-width: 760px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cyc { margin-left: 0; } }
   @media (max-width: 420px) { .steps { grid-template-columns: 1fr; } .step .r { min-height: 0; } }
   /* La cadena en 3D: cada moneda es una caja que recorre los pasos; la que se descarta baja a la cinta de vuelta, que la devuelve al principio */
-  .planta { position: relative; height: 250px; margin: 16px -20px -20px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); overflow: hidden;
+  .planta { position: relative; height: 262px; margin: 16px -20px -20px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); overflow: hidden;
     perspective: 1100px; perspective-origin: 50% -60%; background: color-mix(in srgb, var(--surface-3) 75%, var(--surface)); }
-  .ct-mundo { position: absolute; left: 0; right: 0; top: 0; height: 196px; transform-style: preserve-3d; transform-origin: 50% 100%; transform: translateY(44px) rotateX(46deg); }
+  .ct-mundo { position: absolute; left: 0; right: 0; top: 0; height: 196px; transform-style: preserve-3d; transform-origin: 50% 100%; transform: translateY(58px) rotateX(46deg); }
   .ct-mundo * { transform-style: preserve-3d; }
   .ct-mundo::before { content: ''; position: absolute; inset: -160px -300px -60px; transform: translateZ(-20px);
     background-image: linear-gradient(var(--line-2) 1px, transparent 1px), linear-gradient(90deg, var(--line-2) 1px, transparent 1px); background-size: 32px 32px; }
@@ -176,7 +176,8 @@
   .ct-acero-v { background: linear-gradient(#e9ecef, #a3aab3 50%, #6d747e); }
   .ct-oscuro { background: linear-gradient(135deg, #626a74, #2c3138); }
   .ct-oscuro-f { background: linear-gradient(#4a5058, #24282d); border-radius: 2px; }
-  .ct-lamp { left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #4b5159; box-shadow: inset 0 -2px 2px rgba(0,0,0,.5); transition: background .3s, box-shadow .3s; }
+  .ct-paso { left: 8px; top: 5px; font-size: 11px; font-weight: 800; letter-spacing: .4px; color: #e9ecef; white-space: nowrap; }
+  .ct-lamp { position: absolute; right: 7px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: #4b5159; box-shadow: inset 0 -2px 2px rgba(0,0,0,.5); transition: background .3s, box-shadow .3s; }
   .ct-lamp.ok { background: #19c33b; box-shadow: 0 0 8px 2px rgba(25,195,59,.7); } .ct-lamp.hot { background: #3f9bff; box-shadow: 0 0 8px 2px rgba(63,155,255,.7); }
   .ct-lamp.wait { background: #ffb300; box-shadow: 0 0 9px 3px rgba(255,179,0,.7); animation: ctparpa 1.1s ease-in-out infinite; }
   .ct-lamp.bad { background: #ff4b4b; box-shadow: 0 0 9px 3px rgba(255,75,75,.7); animation: ctparpa 1.1s ease-in-out infinite; }
@@ -995,7 +996,7 @@ function renderSteps(s) {
 // Si allí la descartan, el empujador la baja a la cinta de vuelta, que la devuelve al principio. Siempre son las mismas cajas.
 // Todo se coloca sobre un suelo inclinado (perspectiva): z = altura sobre la cinta.
 const CT = { cajas: new Map(), dest: new Map(), luz: [], X: [], W: 0, id: 0, ult: 0, vivo: false };
-const YM = 52, YR = 150, RG = 24, DX = 40, GAP = 52, VEL = 140, XL = 64, GH = 50, BH = 20;
+const YM = 52, YR = 150, RG = 24, DX = 0, GAP = 52, VEL = 140, XL = 64, GH = 50, BH = 20;
 const plano = (x, y, w, h, z, cls, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:translateZ(${z}px)${extra}"></div>`;
 const dePie = (x, y, w, h, z, cls, dentro = '') => `<div class="ct-pie ${cls}" style="left:${x}px;top:${y - h}px;width:${w}px;height:${h}px;transform:translateZ(${z}px) rotateX(-90deg)">${dentro}</div>`;
 const cuelga = (x, y, w, h, cls) => `<div class="ct-cuelga ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotateX(-90deg)"></div>`;
@@ -1005,15 +1006,16 @@ function montarCadena() {
   const X = CT.X, R = (YR - YM) / 2, fin = W + 40, finV = X[6] + DX + 34;
   const camino = `M${finV} ${YR} L${XL} ${YR} A${R} ${R} 0 0 1 ${XL} ${YM} L${fin} ${YM}`;
   const rampa = (x) => `<rect x="${x - 18}" y="${YM + RG}" width="36" height="${YR - YM - 2 * RG}" fill="url(#ctRod)"/><rect x="${x - 21}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/><rect x="${x + 17}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/>`;
-  // Pórtico de cada máquina: dos postes, la viga por encima de la cinta y el cabezal con su luz
-  const yb = YM - RG - 7, yf = YM + RG + 7;
-  const portico = (x, i) => dePie(x - 5, yb, 10, GH, 0, 'ct-acero') + dePie(x - 5, yf, 10, GH, 0, 'ct-acero')
-    + plano(x - 6, yb - 2, 12, yf - yb + 4, GH, 'ct-acero-v') + dePie(x - 6, yf + 2, 12, 7, GH - 7, 'ct-acero')
-    + plano(x - 16, YM - 12, 32, 24, GH + 16, 'ct-oscuro') + dePie(x - 16, YM + 12, 32, 18, GH - 2, 'ct-oscuro-f', `<i class="ct-lamp" data-i="${i}"></i>`)
-    + dePie(x - 20, YM + 1, 40, GH - 4, 0, 'ct-laser', '<i></i>');
+  // Puesto de cada paso, todo junto: dos postes detrás de la cinta, un brazo que vuela sobre ella con el detector
+  // (pone «PASO n» y lleva la luz) y, abajo entre los postes, el empujador que la tira por la rampa
+  const yb = YM - RG - 5;
+  const portico = (x, i) => dePie(x - 20, yb, 7, GH, 0, 'ct-acero') + dePie(x + 13, yb, 7, GH, 0, 'ct-acero')
+    + plano(x - 20, yb - 3, 40, YM - yb + 6, GH, 'ct-acero-v') + dePie(x - 20, YM + 3, 40, 6, GH - 6, 'ct-acero')
+    + plano(x - 36, YM - 10, 72, 22, GH - 4, 'ct-oscuro') + dePie(x - 36, YM + 12, 72, 24, GH - 28, 'ct-oscuro-f', `<span class="ct-paso">PASO ${i + 1}</span><i class="ct-lamp" data-i="${i}"></i>`)
+    + dePie(x - 20, YM + 1, 40, GH - 29, 0, 'ct-laser', '<i></i>');
   // Empujador de cada rampa: cilindro detrás de la cinta, vástago y pala roja que barre la cinta hacia delante
-  const empuja = (x) => plano(x - 11, 2, 22, 18, 16, 'ct-acero-v') + dePie(x - 11, 20, 22, 16, 0, 'ct-acero')
-    + `<div class="ct-emp" data-x="${x}">${plano(x - 3, 20, 6, 4, 9, 'ct-vas ct-acero')}${dePie(x - 18, YM - RG - 1, 36, 15, 0, 'ct-pala')}</div>`;
+  const empuja = (x) => plano(x - 11, 4, 22, yb - 4, 16, 'ct-acero-v') + dePie(x - 11, yb, 22, 16, 0, 'ct-acero')
+    + `<div class="ct-emp" data-x="${x}">${plano(x - 3, yb, 6, 4, 9, 'ct-vas ct-acero')}${dePie(x - 18, YM - RG - 1, 36, 15, 0, 'ct-pala')}</div>`;
   pl.innerHTML = `<div class="ct-mundo">
     <svg width="${W}" height="196"><defs>
       <linearGradient id="ctAcero" x1="0" x2="1"><stop offset="0" stop-color="#7d848e"/><stop offset=".45" stop-color="#e9ecef"/><stop offset=".6" stop-color="#a3aab3"/><stop offset="1" stop-color="#6d747e"/></linearGradient>
@@ -1024,7 +1026,7 @@ function montarCadena() {
       <path class="ct-list" d="${camino}" fill="none" stroke="#454b53" stroke-width="${2 * RG - 10}" stroke-dasharray="3 14"/></svg>
     ${cuelga(XL, YM + RG + 3, fin - XL, 20, 'ct-lado')}${cuelga(XL, YR + RG + 3, finV - XL, 20, 'ct-lado')}
     ${X.map((x) => empuja(x + DX)).join('')}${X.map(portico).join('')}
-    ${X.map((x, i) => `<span class="ct-n" data-i="${i}" style="left:${x + DX + 26}px;top:${(YM + YR) / 2 - 8}px"></span>`).join('')}
+    ${X.map((x, i) => `<span class="ct-n" data-i="${i}" style="left:${x + 26}px;top:${(YM + YR) / 2 - 8}px"></span>`).join('')}
     <span class="ct-rot" style="left:${XL + 4}px;top:${YR + RG + 6}px">↩ las descartadas vuelven al principio</span></div>`;
   const M = pl.querySelector('.ct-mundo');
   CT.emp = [...pl.querySelectorAll('.ct-emp')]; CT.laser = pl.querySelectorAll('.ct-laser'); CT.lamp = pl.querySelectorAll('.ct-lamp'); CT.n = pl.querySelectorAll('.ct-n');
@@ -1042,7 +1044,7 @@ function montarCadena() {
 function empujar(k, fuera) {
   const e = CT.emp[k]; if (!e) return;
   e.querySelector('.ct-pala').style.top = (fuera ? YM + RG + 10 : YM - RG - 1) - 15 + 'px';
-  e.querySelector('.ct-vas').style.height = (fuera ? YM + RG + 10 - 20 : 4) + 'px';
+  e.querySelector('.ct-vas').style.height = (fuera ? YM + RG + 10 - (YM - RG - 5) : 4) + 'px';
 }
 function cadena() {
   const pl = $('planta'); if (!pl || !pl.clientWidth) return;
