@@ -158,30 +158,47 @@
   @media (max-width: 1180px) { .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .link { display: none; } }
   @media (max-width: 760px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cyc { margin-left: 0; } }
   @media (max-width: 420px) { .steps { grid-template-columns: 1fr; } .step .r { min-height: 0; } }
-  /* La cadena vista desde arriba: cada moneda es una caja que recorre los pasos; la que se descarta baja a la cinta de vuelta */
-  .planta { position: relative; height: 196px; margin: 16px -20px -20px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); overflow: hidden;
-    background-color: color-mix(in srgb, var(--surface-3) 70%, var(--surface)); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 28px 28px; }
-  .planta svg { position: absolute; inset: 0; overflow: visible; }
+  /* La cadena en 3D: cada moneda es una caja que recorre los pasos; la que se descarta baja a la cinta de vuelta, que la devuelve al principio */
+  .planta { position: relative; height: 250px; margin: 16px -20px -20px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); overflow: hidden;
+    perspective: 1100px; perspective-origin: 50% -60%; background: color-mix(in srgb, var(--surface-3) 75%, var(--surface)); }
+  .ct-mundo { position: absolute; left: 0; right: 0; top: 0; height: 196px; transform-style: preserve-3d; transform-origin: 50% 100%; transform: translateY(44px) rotateX(46deg); }
+  .ct-mundo * { transform-style: preserve-3d; }
+  .ct-mundo::before { content: ''; position: absolute; inset: -160px -300px -60px; transform: translateZ(-20px);
+    background-image: linear-gradient(var(--line-2) 1px, transparent 1px), linear-gradient(90deg, var(--line-2) 1px, transparent 1px); background-size: 32px 32px; }
+  .ct-mundo svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .ct-mundo div, .ct-mundo span { position: absolute; }
   .ct-list { animation: ctanda .8s linear infinite; } @keyframes ctanda { to { stroke-dashoffset: -17; } }
-  .ct-lamp { fill: #4b5159; transition: fill .3s; } .ct-lamp.ok { fill: #19c33b; filter: drop-shadow(0 0 4px #19c33b); } .ct-lamp.wait { fill: #ffb300; filter: drop-shadow(0 0 5px #ffb300); animation: ctparpa 1.1s ease-in-out infinite; }
-  .ct-lamp.bad { fill: #ff4b4b; filter: drop-shadow(0 0 5px #ff4b4b); animation: ctparpa 1.1s ease-in-out infinite; } .ct-lamp.hot { fill: #3f9bff; filter: drop-shadow(0 0 5px #3f9bff); }
-  .ct-lamp.fl { fill: #b8ffc4; filter: drop-shadow(0 0 9px #19c33b); } @keyframes ctparpa { 50% { opacity: .35; } }
-  .ct-emp { position: absolute; top: 0; width: 34px; margin-left: -17px; z-index: 3; pointer-events: none; }
-  .ct-emp .cil { height: 15px; border-radius: 0 0 4px 4px; background: linear-gradient(90deg, #6d747e, #d6dade 50%, #6d747e); box-shadow: 1px 2px 3px rgba(0,0,0,.3); }
-  .ct-emp .vas { position: absolute; left: 14px; width: 6px; top: 14px; height: 5px; background: linear-gradient(90deg, #9aa1ab, #eef0f2, #9aa1ab); transition: height .22s ease-in; }
-  .ct-emp .pala { position: absolute; left: -3px; right: -3px; top: 18px; height: 5px; border-radius: 2px; background: #e53935; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: top .22s ease-in; }
-  .ct-emp.fuera .vas { height: 60px; } .ct-emp.fuera .pala { top: 64px; }
-  .ct-laser { position: absolute; top: 30px; height: 44px; width: 2px; margin-left: -1px; background: #ff3b3b; box-shadow: 0 0 7px 2px rgba(255,59,59,.7); z-index: 4; opacity: 0; pointer-events: none; }
-  .ct-laser.on { opacity: 1; animation: ctbarre .45s ease-in-out infinite alternate; } @keyframes ctbarre { from { transform: translateX(-17px); } to { transform: translateX(17px); } }
-  .ct-caja { position: absolute; left: 0; top: 0; width: 44px; height: 30px; border-radius: 3px; z-index: 2; will-change: transform; display: grid; place-items: center;
-    background: linear-gradient(135deg, #e6c088, #c9955a); box-shadow: 3px 4px 5px rgba(0,0,0,.35), inset 0 0 0 1px rgba(120,80,30,.35); }
-  .ct-caja::before { content: ''; position: absolute; left: 18px; width: 8px; top: 0; bottom: 0; background: rgba(245,232,200,.55); }
-  .ct-caja b { position: relative; z-index: 1; font-size: 9.5px; font-weight: 800; letter-spacing: .2px; color: #4a3216; background: rgba(250,244,230,.92); border-radius: 2px; padding: 1px 3px; max-width: 40px; overflow: hidden; white-space: nowrap; }
+  /* caras: de pie (sube desde una línea del suelo) y colgando (baja hacia el suelo) */
+  .ct-pie { transform-origin: 50% 100%; } .ct-cuelga { transform-origin: 50% 0; }
+  .ct-lado { background: linear-gradient(#3b4047, #1d2024); box-shadow: inset 0 2px 0 #6b727b; }
+  .ct-lado::after { content: ''; position: absolute; inset: 4px 0 5px; background: radial-gradient(circle at 50% 50%, #c6ccd3 0 2.5px, #6d747e 3px 5px, transparent 5.5px) 0 0 / 26px 100% repeat-x; }
+  .ct-acero { background: linear-gradient(90deg, #6d747e, #e9ecef 45%, #a3aab3 60%, #5d646d); }
+  .ct-acero-v { background: linear-gradient(#e9ecef, #a3aab3 50%, #6d747e); }
+  .ct-oscuro { background: linear-gradient(135deg, #626a74, #2c3138); }
+  .ct-oscuro-f { background: linear-gradient(#4a5058, #24282d); border-radius: 2px; }
+  .ct-lamp { left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #4b5159; box-shadow: inset 0 -2px 2px rgba(0,0,0,.5); transition: background .3s, box-shadow .3s; }
+  .ct-lamp.ok { background: #19c33b; box-shadow: 0 0 8px 2px rgba(25,195,59,.7); } .ct-lamp.hot { background: #3f9bff; box-shadow: 0 0 8px 2px rgba(63,155,255,.7); }
+  .ct-lamp.wait { background: #ffb300; box-shadow: 0 0 9px 3px rgba(255,179,0,.7); animation: ctparpa 1.1s ease-in-out infinite; }
+  .ct-lamp.bad { background: #ff4b4b; box-shadow: 0 0 9px 3px rgba(255,75,75,.7); animation: ctparpa 1.1s ease-in-out infinite; }
+  .ct-lamp.fl { background: #c9ffd2; box-shadow: 0 0 14px 6px rgba(25,195,59,.9); } @keyframes ctparpa { 50% { opacity: .35; } }
+  .ct-pala { background: linear-gradient(#ff6b5e, #c62828); border-radius: 2px; transition: top .22s ease-in; }
+  .ct-vas { transition: height .22s ease-in; }
+  .ct-laser { opacity: 0; } .ct-laser.on { opacity: 1; }
+  .ct-laser i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff3b3b; box-shadow: 0 0 7px 2px rgba(255,59,59,.75); animation: ctbarre .45s ease-in-out infinite alternate; }
+  @keyframes ctbarre { from { transform: translateX(-17px); } to { transform: translateX(17px); } }
+  .ct-caja { left: 0; top: 0; width: 44px; height: 30px; will-change: transform; }
+  .ct-caja .sb { inset: -3px -2px -6px 2px; border-radius: 4px; background: rgba(0,0,0,.35); filter: blur(3px); transform: translateZ(.5px); }
+  .ct-caja .tp { inset: 0; border-radius: 2px; display: grid; place-items: center; background: linear-gradient(135deg, #ecc994, #d3a266); box-shadow: inset 0 0 0 1px rgba(120,80,30,.35); }
+  .ct-caja .tp::before { content: ''; position: absolute; left: 18px; width: 8px; top: 0; bottom: 0; background: rgba(250,238,210,.6); }
+  .ct-caja .fr { background: linear-gradient(#c38c50, #a7733d); box-shadow: inset 0 0 0 1px rgba(110,70,25,.35); }
+  .ct-caja .la { background: linear-gradient(90deg, #b07a42, #966532); box-shadow: inset 0 0 0 1px rgba(110,70,25,.35); }
+  .ct-caja b { position: relative; font-size: 9.5px; font-weight: 800; letter-spacing: .2px; color: #4a3216; background: rgba(250,244,230,.92); border-radius: 2px; padding: 1px 3px; max-width: 40px; overflow: hidden; white-space: nowrap; }
+  .ct-emp { left: 0; top: 0; }
   .ct-caja i { position: absolute; top: 2px; width: 5px; height: 5px; border-radius: 1px; background: #19b33a; transform: scale(0); transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
   .ct-caja i.on { transform: scale(1); }
-  .ct-n { position: absolute; z-index: 2; font-size: 11px; font-weight: 700; color: var(--bad-text); white-space: nowrap; transform: translateY(-50%); }
+  .ct-n { font-size: 12px; font-weight: 800; color: var(--bad-text); white-space: nowrap; }
   .ct-n:empty { display: none; }
-  .ct-rot { position: absolute; z-index: 1; font-size: 11px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+  .ct-rot { font-size: 12px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
   @media (max-width: 1180px), (prefers-reduced-motion: reduce) { .planta { display: none; } }
 
   /* ---------- Rejilla principal ---------- */
@@ -973,49 +990,75 @@ function renderSteps(s) {
   setText($('cycTx'), s.pending.length ? 'Entrando ahora…' : `Siguiente revisión a las ${hhmm(nc)}`);
   $('cycBar').style.width = (s.pending.length ? 100 : (1 - left / H4) * 100) + '%';
 }
-// ---------- La cadena vista desde arriba ----------
+// ---------- La cadena en 3D ----------
 // Cada moneda es una caja: recorre la cinta, recibe una etiqueta verde en cada paso que supera y se para donde se queda de verdad.
 // Si allí la descartan, el empujador la baja a la cinta de vuelta, que la devuelve al principio. Siempre son las mismas cajas.
+// Todo se coloca sobre un suelo inclinado (perspectiva): z = altura sobre la cinta.
 const CT = { cajas: new Map(), dest: new Map(), luz: [], X: [], W: 0, id: 0, ult: 0, vivo: false };
-const YM = 52, YR = 150, RG = 24, DX = 40, GAP = 52, VEL = 140, XL = 64;
+const YM = 52, YR = 150, RG = 24, DX = 40, GAP = 52, VEL = 140, XL = 64, GH = 50, BH = 20;
+const plano = (x, y, w, h, z, cls, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:translateZ(${z}px)${extra}"></div>`;
+const dePie = (x, y, w, h, z, cls, dentro = '') => `<div class="ct-pie ${cls}" style="left:${x}px;top:${y - h}px;width:${w}px;height:${h}px;transform:translateZ(${z}px) rotateX(-90deg)">${dentro}</div>`;
+const cuelga = (x, y, w, h, cls) => `<div class="ct-cuelga ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotateX(-90deg)"></div>`;
 function montarCadena() {
   const pl = $('planta'), W = pl.clientWidth, b = pl.getBoundingClientRect();
   CT.W = W; CT.X = [...$('steps').querySelectorAll('.step')].map((c) => { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - b.left; });
-  const X = CT.X, R = (YR - YM) / 2, fin = W + 10, finV = X[6] + DX + 34;
+  const X = CT.X, R = (YR - YM) / 2, fin = W + 40, finV = X[6] + DX + 34;
   const camino = `M${finV} ${YR} L${XL} ${YR} A${R} ${R} 0 0 1 ${XL} ${YM} L${fin} ${YM}`;
   const rampa = (x) => `<rect x="${x - 18}" y="${YM + RG}" width="36" height="${YR - YM - 2 * RG}" fill="url(#ctRod)"/><rect x="${x - 21}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/><rect x="${x + 17}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" fill="url(#ctAcero)"/>`;
-  const portico = (x, i) => `<rect x="${x - 22}" y="${YM - RG - 10}" width="44" height="9" rx="2" fill="#5a616b"/><rect x="${x - 22}" y="${YM + RG + 1}" width="44" height="9" rx="2" fill="#5a616b"/>
-    <rect x="${x - 7}" y="${YM - RG - 8}" width="14" height="${2 * RG + 16}" rx="2" fill="url(#ctAcero)"/><rect x="${x - 15}" y="${YM - 12}" width="30" height="24" rx="5" fill="url(#ctCab)"/>
-    <circle class="ct-lamp" data-i="${i}" cx="${x}" cy="${YM}" r="5"/>`;
-  pl.innerHTML = `<svg width="${W}" height="196"><defs>
+  // Pórtico de cada máquina: dos postes, la viga por encima de la cinta y el cabezal con su luz
+  const yb = YM - RG - 7, yf = YM + RG + 7;
+  const portico = (x, i) => dePie(x - 5, yb, 10, GH, 0, 'ct-acero') + dePie(x - 5, yf, 10, GH, 0, 'ct-acero')
+    + plano(x - 6, yb - 2, 12, yf - yb + 4, GH, 'ct-acero-v') + dePie(x - 6, yf + 2, 12, 7, GH - 7, 'ct-acero')
+    + plano(x - 16, YM - 12, 32, 24, GH + 16, 'ct-oscuro') + dePie(x - 16, YM + 12, 32, 18, GH - 2, 'ct-oscuro-f', `<i class="ct-lamp" data-i="${i}"></i>`)
+    + dePie(x - 20, YM + 1, 40, GH - 4, 0, 'ct-laser', '<i></i>');
+  // Empujador de cada rampa: cilindro detrás de la cinta, vástago y pala roja que barre la cinta hacia delante
+  const empuja = (x) => plano(x - 11, 2, 22, 18, 16, 'ct-acero-v') + dePie(x - 11, 20, 22, 16, 0, 'ct-acero')
+    + `<div class="ct-emp" data-x="${x}">${plano(x - 3, 20, 6, 4, 9, 'ct-vas ct-acero')}${dePie(x - 18, YM - RG - 1, 36, 15, 0, 'ct-pala')}</div>`;
+  pl.innerHTML = `<div class="ct-mundo">
+    <svg width="${W}" height="196"><defs>
       <linearGradient id="ctAcero" x1="0" x2="1"><stop offset="0" stop-color="#7d848e"/><stop offset=".45" stop-color="#e9ecef"/><stop offset=".6" stop-color="#a3aab3"/><stop offset="1" stop-color="#6d747e"/></linearGradient>
-      <linearGradient id="ctCab" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5f6670"/><stop offset="1" stop-color="#2c3138"/></linearGradient>
       <pattern id="ctRod" width="8" height="7" patternUnits="userSpaceOnUse"><rect width="8" height="7" fill="#7d848e"/><rect y="1" width="8" height="3" fill="#dfe3e7"/></pattern></defs>
-    ${X.map((x) => rampa(x + DX)).join('')}
-    <path d="${camino}" fill="none" stroke="#b3bac2" stroke-width="${2 * RG + 6}"/>
-    <path d="${camino}" fill="none" stroke="#2a2e34" stroke-width="${2 * RG - 4}"/>
-    <path class="ct-list" d="${camino}" fill="none" stroke="#454b53" stroke-width="${2 * RG - 10}" stroke-dasharray="3 14"/>
-    ${X.map(portico).join('')}</svg>
-    ${X.map((x, i) => `<div class="ct-emp" style="left:${x + DX}px"><div class="cil"></div><div class="vas"></div><div class="pala"></div></div><div class="ct-laser" style="left:${x + DX}px"></div><span class="ct-n" data-i="${i}" style="left:${x + DX + 26}px;top:${(YM + YR) / 2}px"></span>`).join('')}
-    <span class="ct-rot" style="left:${XL + 8}px;top:${YR + RG + 3}px">↩ las descartadas vuelven al principio</span>`;
-  CT.emp = pl.querySelectorAll('.ct-emp'); CT.laser = pl.querySelectorAll('.ct-laser'); CT.lamp = pl.querySelectorAll('.ct-lamp'); CT.n = pl.querySelectorAll('.ct-n');
+      ${X.map((x) => rampa(x + DX)).join('')}
+      <path d="${camino}" fill="none" stroke="#b3bac2" stroke-width="${2 * RG + 6}"/>
+      <path d="${camino}" fill="none" stroke="#2a2e34" stroke-width="${2 * RG - 4}"/>
+      <path class="ct-list" d="${camino}" fill="none" stroke="#454b53" stroke-width="${2 * RG - 10}" stroke-dasharray="3 14"/></svg>
+    ${cuelga(XL, YM + RG + 3, fin - XL, 20, 'ct-lado')}${cuelga(XL, YR + RG + 3, finV - XL, 20, 'ct-lado')}
+    ${X.map((x) => empuja(x + DX)).join('')}${X.map(portico).join('')}
+    ${X.map((x, i) => `<span class="ct-n" data-i="${i}" style="left:${x + DX + 26}px;top:${(YM + YR) / 2 - 8}px"></span>`).join('')}
+    <span class="ct-rot" style="left:${XL + 4}px;top:${YR + RG + 6}px">↩ las descartadas vuelven al principio</span></div>`;
+  const M = pl.querySelector('.ct-mundo');
+  CT.emp = [...pl.querySelectorAll('.ct-emp')]; CT.laser = pl.querySelectorAll('.ct-laser'); CT.lamp = pl.querySelectorAll('.ct-lamp'); CT.n = pl.querySelectorAll('.ct-n');
   // Las cajas empiezan en fila en la cinta de vuelta, camino del principio
   CT.cajas.clear(); let i = 0;
-  for (const sym of CT.dest.keys()) { const el = document.createElement('div'); el.className = 'ct-caja'; el.innerHTML = `<b>${esc(short(sym))}</b>` + '<i></i>'.repeat(7); el.querySelectorAll('i').forEach((e, k) => (e.style.left = 3 + k * 5.5 + 'px')); pl.appendChild(el); CT.cajas.set(sym, { sym, el, id: i, f: 'vuelta', x: Math.min(finV, XL + 30 + i * GAP), y: YR }); i++; }
+  for (const sym of CT.dest.keys()) {
+    const el = document.createElement('div'); el.className = 'ct-caja';
+    el.innerHTML = `<div class="sb"></div>${dePie(0, 30, 44, BH, 0, 'fr')}<div class="ct-pie la" style="left:0;top:0;width:${BH}px;height:30px;transform-origin:0 50%;transform:rotateY(-90deg)"></div>`
+      + `<div class="ct-pie la" style="left:${44 - BH}px;top:0;width:${BH}px;height:30px;transform-origin:100% 50%;transform:rotateY(90deg)"></div>`
+      + `<div class="tp" style="transform:translateZ(${BH}px)"><b>${esc(short(sym))}</b>${'<i></i>'.repeat(7)}</div>`;
+    const stk = [...el.querySelectorAll('i')]; stk.forEach((e, k) => (e.style.left = 3 + k * 5.5 + 'px'));
+    M.appendChild(el); CT.cajas.set(sym, { sym, el, stk, id: i, f: 'vuelta', x: Math.min(finV, XL + 30 + i * GAP), y: YR }); i++;
+  }
+}
+function empujar(k, fuera) {
+  const e = CT.emp[k]; if (!e) return;
+  e.querySelector('.ct-pala').style.top = (fuera ? YM + RG + 10 : YM - RG - 1) - 15 + 'px';
+  e.querySelector('.ct-vas').style.height = (fuera ? YM + RG + 10 - 20 : 4) + 'px';
 }
 function cadena() {
   const pl = $('planta'); if (!pl || !pl.clientWidth) return;
   const nuevas = [...CT.dest.keys()].join();
   if (pl.clientWidth !== CT.W || nuevas !== CT.syms) { CT.syms = nuevas; montarCadena(); }
-  CT.lamp.forEach((l, i) => l.setAttribute('class', 'ct-lamp ' + (CT.luz[i] || '')));
+  CT.lamp.forEach((l, i) => (l.className = 'ct-lamp ' + (CT.luz[i] || '')));
   const cuenta = Array(7).fill(0); for (const d of CT.dest.values()) if (d.fuera) cuenta[d.k]++;
   CT.n.forEach((e, i) => setText(e, cuenta[i] ? `↓ ${cuenta[i]}` : ''));
   if (!CT.vivo) { CT.vivo = true; requestAnimationFrame(moverCadena); }
 }
 function moverCadena(t) {
   requestAnimationFrame(moverCadena);
-  const dt = Math.min(0.1, (t - (CT.ult || t)) / 1000); CT.ult = t;
-  if (!dt || !$('planta').clientWidth || document.hidden) return;
+  const dt = Math.min(0.1, (t - (CT.ult || t)) / 1000);
+  if (!(dt > 0)) { CT.ult ||= t; return; }
+  CT.ult = t;
+  if (!$('planta').clientWidth || document.hidden) return;
   const X = CT.X, L = [...CT.cajas.values()], R = (YR - YM) / 2, YC = YM + R;
   const delante = (c, o) => o.x > c.x || (o.x === c.x && o.id < c.id);
   for (const c of L) {
@@ -1025,29 +1068,29 @@ function moverCadena(t) {
       if (stop < c.x - 1) { const k = X.findIndex((x) => x + DX >= c.x - 1); stop = X[k < 0 ? 6 : k] + DX; fuera = 1; } // ya la había pasado: la saca por el empujador más cercano
       let lim = stop;
       for (const o of L) if (o !== c && ['ida', 'quieta', 'mira'].includes(o.f) && delante(c, o)) lim = Math.min(lim, o.x - GAP);
-      const nx = Math.max(c.x, Math.min(lim, c.x + VEL * dt));
-      const base = fuera ? stop - DX : stop;
-      X.forEach((x, k) => { if (c.x < x && nx >= x && x < base - 1) { c.el.children[k + 1].classList.add('on'); const l = CT.lamp[k]; if (l.classList.contains('ok')) { l.classList.add('fl'); setTimeout(() => l.classList.remove('fl'), 220); } } });
+      const nx = Math.max(c.x, Math.min(lim, c.x + VEL * dt)), base = fuera ? stop - DX : stop;
+      X.forEach((x, k) => { if (c.x < x && nx >= x && x < base - 1) { c.stk[k].classList.add('on'); const l = CT.lamp[k]; if (l.classList.contains('ok')) { l.classList.add('fl'); setTimeout(() => l.classList.remove('fl'), 220); } } });
       c.x = nx; c.f = 'ida';
       if (c.x >= stop - 0.5) { if (fuera) { c.f = 'mira'; c.t = 0; c.k = X.findIndex((x) => Math.abs(x + DX - stop) < 1); CT.laser[c.k]?.classList.add('on'); } else c.f = 'quieta'; }
     } else if (c.f === 'mira') {
       c.t += dt;
-      if (c.t > 0.5 && !L.some((o) => (o.f === 'vuelta' && Math.abs(o.x - c.x) < GAP) || (o.f === 'baja' && o !== c))) { CT.laser[c.k]?.classList.remove('on'); CT.emp[c.k]?.classList.add('fuera'); c.f = 'baja'; }
+      if (c.t > 0.5 && !L.some((o) => (o.f === 'vuelta' && Math.abs(o.x - c.x) < GAP) || (o.f === 'baja' && o !== c))) { CT.laser[c.k]?.classList.remove('on'); empujar(c.k, true); c.f = 'baja'; }
     } else if (c.f === 'baja') {
       c.y = Math.min(YR, c.y + 240 * dt);
-      if (c.y > YM + RG + 16) CT.emp[c.k]?.classList.remove('fuera');
-      if (c.y >= YR) c.f = 'vuelta';
+      if (c.y > YM + RG + 16 && !c.vuelve) { c.vuelve = 1; empujar(c.k, false); }
+      if (c.y >= YR) { c.f = 'vuelta'; c.vuelve = 0; }
     } else if (c.f === 'vuelta') {
       let lim = XL;
       for (const o of L) if (o !== c && o.f === 'vuelta' && (o.x < c.x || (o.x === c.x && o.id < c.id))) lim = Math.max(lim, o.x + GAP);
+      for (const o of L) if (o.f === 'gira' && o.a * R < GAP) lim = Math.max(lim, XL + GAP - o.a * R); // no se pega a la que está girando
       c.x = Math.min(c.x, Math.max(lim, c.x - VEL * dt));
       if (c.x <= XL + 0.5 && !L.some((o) => o.f === 'gira')) { c.f = 'gira'; c.a = 0; }
     } else if (c.f === 'gira') {
       if (c.a < Math.PI) c.a = Math.min(Math.PI, c.a + (VEL * dt) / R);
       c.x = XL - R * Math.sin(c.a); c.y = YC + R * Math.cos(c.a);
-      if (c.a >= Math.PI && !L.some((o) => ['ida', 'quieta', 'mira'].includes(o.f) && o.x < XL + GAP)) { c.f = 'ida'; c.x = XL; c.y = YM; c.el.querySelectorAll('i.on').forEach((e) => e.classList.remove('on')); }
+      if (c.a >= Math.PI && !L.some((o) => ['ida', 'quieta', 'mira'].includes(o.f) && o.x < XL + GAP)) { c.f = 'ida'; c.x = XL; c.y = YM; c.stk.forEach((e) => e.classList.remove('on')); }
     }
-    c.el.style.transform = `translate(${(c.x - 22).toFixed(1)}px,${(c.y - 15).toFixed(1)}px)`;
+    c.el.style.transform = `translate3d(${(c.x - 22).toFixed(1)}px,${(c.y - 15).toFixed(1)}px,0)`;
   }
 }
 addEventListener('resize', () => { CT.W = 0; if (S?._views) cadena(); });
