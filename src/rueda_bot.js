@@ -217,6 +217,22 @@ async function evaluar(c, inv) {
   return R;
 }
 
+// COPIAS: cuando una moneda se pone de moda salen decenas con el mismo nombre. Si hay otra que se llama igual con 3 veces más
+// dinero dentro (y volumen de verdad, no solo dinero aparcado), esta es una copia: ni pasa por la rueda (como en el bot del vídeo)
+const simbolo = (s) => String(s || '').trim().replace(/^\$/, '').toLowerCase();
+async function copia(c) {
+  const { j } = await json(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(c.nombre)}`);
+  if (!j?.pairs) return null;
+  const por = {};
+  for (const p of j.pairs) {
+    if (p.chainId !== 'solana' || simbolo(p.baseToken?.symbol) !== simbolo(c.nombre)) continue;
+    const t = (por[p.baseToken.address] ||= { liq: 0, vol: 0 }); t.liq += +p.liquidity?.usd || 0; t.vol += +p.volume?.h24 || 0;
+  }
+  const mia = Math.max(c.liq || 0, por[c.id]?.liq || 0);
+  const otra = Object.entries(por).filter(([k, t]) => k !== c.id && t.liq >= mia * 3 && t.liq >= REGLAS.liqMin && t.vol >= t.liq * 0.1).sort((a, b) => b[1].liq - a[1].liq)[0];
+  return otra ? { liq: otra[1].liq, mia } : null;
+}
+
 // ---------- Cada vuelta (30 s): Scout → rueda → Ejecutor ----------
 async function cadena() {
   if (E.pausado) return;
@@ -268,6 +284,8 @@ async function cadena() {
   if (!cand.length) return;
   for (const c of cand.slice(0, REGLAS.porVuelta)) {
     const inv = Math.min(E.cash, valor() * REGLAS.parte);
+    const cp = await copia(c);
+    if (cp) { E.espera[c.id] = Date.now() + REGLAS.descanso * 60000; decir('scout', `${c.nombre}: no la paso a la rueda, es una copia. Hay otra moneda que se llama igual con ${Math.round(cp.liq).toLocaleString('es-ES')} $ dentro, y esta solo tiene ${Math.round(cp.mia).toLocaleString('es-ES')} $.`, 'mal'); continue; }
     const R = await evaluar(c, inv);
     if (R.decision === 'reintento') { decir('scout', `${c.nombre}: aún no tengo ${R.falta.join(' ni ')}; la reviso en la siguiente vuelta.`); continue; }
     if (R.decision !== 'compra') E.espera[c.id] = Date.now() + REGLAS.descanso * 60000; // vetada: descansa antes de volver a la rueda
