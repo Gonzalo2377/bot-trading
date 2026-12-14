@@ -30,7 +30,7 @@ const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
-  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10,
+  idaVuelta: 0.06, devVende: 0.05, espera: 5, vigila: 45, porVuelta: 5, vuelta: 30, mira: 5, descanso: 10, subidaMax: 2.5,
 };
 const AGENTES = {
   scout: ['Scout', 'Mira las monedas nuevas de Solana', false],
@@ -41,7 +41,7 @@ const AGENTES = {
   insiders: ['Insiders', 'Carteras conectadas no tienen mucho', true],
   venta: ['Prueba de venta', 'Se puede vender sin perder mucho', true],
   volumen: ['Volumen', 'El volumen es real y la gente vende', true],
-  impulso: ['Impulso', 'Ni se desploma ni sube de forma absurda', true],
+  impulso: ['Impulso', 'Ni se desploma ni ha subido ya más de un 250 % en 1 h', true],
   executor: ['Ejecutor', `Compra con consenso ≥ ${REGLAS.consenso.toFixed(2)}, hasta ${REGLAS.maxAbiertas} a la vez; stop −12 %`, false],
 };
 const VETAN = Object.keys(AGENTES).filter((k) => AGENTES[k][2]);
@@ -148,8 +148,9 @@ async function evaluar(c, inv) {
   // IMPULSO: con los datos que ya trae el Scout
   await paso('impulso');
   const ch = c.cambio / 100;
-  votar('impulso', ch > -0.4 && ch < 20, ch < 0 ? 1 + ch / 0.8 : ch <= 3 ? 1 : 1 - (ch - 3) / 34,
-    ch <= -0.4 ? `Se está desplomando: ${pc(ch)} en 1 h.` : ch >= 20 ? `Subida absurda: ${pc(ch)} en 1 h.` : `${pc(ch)} en 1 h.`);
+  // Si ya ha subido más de un 250 % en la última hora, llegamos tarde: en nuestras operaciones, las que perdían habían subido +214 a +335 %
+  votar('impulso', ch > -0.4 && ch < REGLAS.subidaMax, ch < 0 ? 1 + ch / 0.8 : ch <= 1 ? 1 : 1 - (ch - 1) / 3.75,
+    ch <= -0.4 ? `Se está desplomando: ${pc(ch)} en 1 h.` : ch >= REGLAS.subidaMax ? `Ya ha subido ${pc(ch)} en 1 h: llego tarde.` : `${pc(ch)} en 1 h.`);
 
   // VOLUMEN: falso si las mismas carteras se compran a sí mismas; trampa si casi nadie consigue vender
   await paso('volumen');

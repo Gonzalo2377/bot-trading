@@ -583,7 +583,7 @@ async function cargar() {
   $('k1').textContent = C2.length ? Math.round((gan / C2.length) * 100) + ' %' : '–';
   $('k2').textContent = C2.length ? usd(best, true) : '–'; $('k2').className = best > 0 ? 'up' : best < 0 ? 'dn' : '';
   $('k3').textContent = nf(S.valor / S.reglas.capital) + '×';
-  $('rules').innerHTML = `consenso ≥ ${nf(S.reglas.consenso)}<br>hasta ${S.reglas.maxAbiertas} a la vez · ${Math.round(S.reglas.parte * 100)} % cada una<br>stop −${Math.round(S.reglas.stop * 100)} %<br>cola ${Math.round(S.reglas.cola * 100)} % desde +${Math.round(S.reglas.activa * 100)} %`;
+  $('rules').innerHTML = `consenso ≥ ${nf(S.reglas.consenso)}<br>hasta ${S.reglas.maxAbiertas} a la vez · ${Math.round(S.reglas.parte * 100)} % cada una<br>no compra si ya sube +${Math.round((S.reglas.subidaMax ?? 20) * 100)} % en 1 h<br>stop −${Math.round(S.reglas.stop * 100)} %<br>cola ${Math.round(S.reglas.cola * 100)} % desde +${Math.round(S.reglas.activa * 100)} %`;
   grafico(S); registro(S);
   if (primera) tic();
 }
