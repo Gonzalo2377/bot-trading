@@ -176,9 +176,8 @@
   .ct-lado::after { content: ''; position: absolute; inset: 5px 0 7px; background: radial-gradient(circle, var(--surface) 0 2px, transparent 2.6px) 0 0 / 26px 100% repeat-x; opacity: .55; }
   .ct-est, .ct-emp { left: 0; top: 0; }
   /* cada puesto lleva el color de su paso, como el icono de su tarjeta */
-  .ct-pata { background: color-mix(in srgb, var(--c) 40%, var(--surface-3)); border-radius: 3px 3px 0 0; }
-  .ct-brazo { background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line-2); border-radius: 4px; }
-  .ct-brazo-f { background: color-mix(in srgb, var(--c) 50%, var(--surface-3)); border-radius: 2px; }
+  .ct-bandeja { background: color-mix(in srgb, var(--good) 6%, var(--surface-2)); border-radius: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 28%, var(--line-2)); }
+  .ct-bandeja-f { background: var(--ct-marco); border-radius: 0 0 6px 6px; }
   .ct-cara { display: flex; align-items: center; gap: 5px; padding: 0 7px 0 4px; box-sizing: border-box; color: var(--text);
     background: var(--surface-2); border: 1px solid var(--line-2); border-top: 3px solid var(--c); border-radius: 9px; transition: box-shadow .5s, border-color .5s, opacity .4s; }
   .ct-mundo .ct-cara > * { position: static; }
@@ -193,7 +192,7 @@
   .ct-cara.here { --ring: var(--accent); border-color: color-mix(in srgb, var(--ring) 60%, transparent); border-top-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 16%, transparent), 0 8px 18px -10px var(--ring); }
   .ct-cara.here.ok { --ring: var(--good); } .ct-cara.here.wait { --ring: var(--warn); } .ct-cara.here.bad { --ring: var(--bad); } .ct-cara.here.hot { --ring: var(--accent); }
   .ct-cara.off { opacity: .62; } .ct-cara.off .ct-ico { color: var(--text-3); background: color-mix(in srgb, var(--text-3) 12%, transparent); }
-  .ct-cil { background: var(--ct-marco); border-radius: 4px; } .ct-cil-v { background: color-mix(in srgb, var(--text) 10%, var(--surface)); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .ct-cil { background: color-mix(in srgb, var(--c) 45%, var(--surface-3)); border-radius: 4px 4px 0 0; } .ct-cil-v { background: color-mix(in srgb, var(--c) 16%, var(--surface)); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); }
   .ct-vas { background: var(--ct-fondo); border-radius: 2px; transition: height .22s ease-in; }
   .ct-pala { background: var(--c); border-radius: 4px; transition: top .22s ease-in; }
   .ct-laser { opacity: 0; } .ct-laser.on { opacity: 1; }
@@ -1018,36 +1017,43 @@ const YM = 52, YR = 150, RG = 24, DX = 0, GAP = 52, VEL = 140, XL = 64, GH = 50,
 const plano = (x, y, w, h, z, cls, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:translateZ(${z}px)${extra}"></div>`;
 const dePie = (x, y, w, h, z, cls, dentro = '', g = 90) => `<div class="ct-pie ${cls}" style="left:${x}px;top:${y - h}px;width:${w}px;height:${h}px;transform:translateZ(${z}px) rotateX(-${g}deg)">${dentro}</div>`;
 const cuelga = (x, y, w, h, cls) => `<div class="ct-cuelga ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotateX(-90deg)"></div>`;
+// Puestos que pueden echar monedas a la cinta de vuelta (los otros nunca descartan) y la bandeja de las abiertas (6 × 2 huecos)
+const EMP = [0, 1, 2, 3, 4], BCOL = 6, BPX = 50, BPY = 36;
 function montarCadena(fijas) {
   const pl = $('planta'), W = pl.clientWidth, b = pl.getBoundingClientRect(), cards = [...$('steps').querySelectorAll('.step')];
   CT.W = W; CT.X = fijas || cards.map((c) => { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - b.left; });
-  const X = CT.X, R = (YR - YM) / 2, fin = W + 40, finV = X[6] + DX + 34;
+  const X = CT.X, R = (YR - YM) / 2, fin = W + 40, finV = (CT.finV = X[4] + 40);
   const camino = `M${finV} ${YR} L${XL} ${YR} A${R} ${R} 0 0 1 ${XL} ${YM} L${fin} ${YM}`;
   const rampa = (x) => `<rect x="${x - 18}" y="${YM + RG}" width="36" height="${YR - YM - 2 * RG}" fill="url(#ctRod)"/><rect x="${x - 21}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" rx="2" style="fill:var(--ct-marco)"/><rect x="${x + 17}" y="${YM + RG}" width="4" height="${YR - YM - 2 * RG}" rx="2" style="fill:var(--ct-marco)"/>`;
-  // Puesto de cada paso, en el color de su tarjeta: dos patas detrás de la cinta, un brazo que vuela sobre ella con el
-  // detector (su icono, «Paso n» y la luz, como la tarjeta de arriba) y, abajo entre las patas, el empujador
+  // Bandeja de «Posiciones», delante del final de la cinta: ahí se quedan las monedas con una operación abierta
+  const bw = BCOL * BPX + 10, bx = Math.min(W - 14, X[6] + 150) - bw, by = YM + RG + 8;
+  CT.hueco = (s) => ({ x: bx + 5 + BPX / 2 + (s % BCOL) * BPX, y: by + 6 + 15 + Math.floor(s / BCOL) * BPY });
+  // Cada puesto, en el color de su tarjeta: la caja de la máquina detrás de la cinta, con la pantalla encima (su icono,
+  // «Paso n» y la luz, mirando de frente como la tarjeta de arriba), el láser que revisa la moneda y, si descarta, la pala
   const yb = YM - RG - 5, ico = (i) => cards[i]?.querySelector('.node')?.innerHTML || '';
-  const portico = (x, i) => `<div class="ct-est" style="--c:var(--s${i + 1})">`
-    + dePie(x - 20, yb, 6, GH, 0, 'ct-pata') + dePie(x + 14, yb, 6, GH, 0, 'ct-pata')
-    + plano(x - 20, yb - 3, 40, 6, GH, 'ct-brazo') + dePie(x - 20, yb + 3, 40, 6, GH - 6, 'ct-brazo-f')
-    + plano(x - 5, yb, 10, YM - yb + 4, GH, 'ct-brazo') + dePie(x - 5, YM + 4, 10, 6, GH - 6, 'ct-brazo-f') + dePie(x - 36, YM + 4, 72, 26, GH - 30, 'ct-cara', `<span class="ct-ico">${ico(i)}</span><span class="ct-paso">Paso ${i + 1}</span><i class="ct-lamp"></i>`, 46)
-    + dePie(x - 20, YM + 1, 40, GH - 29, 0, 'ct-laser', '<i></i>') + '</div>';
-  // Empujador de cada rampa: cilindro detrás de la cinta, vástago y pala del color del paso que barre la cinta hacia delante
-  const empuja = (x, i) => `<div class="ct-est" style="--c:var(--s${i + 1})">` + plano(x - 11, 4, 22, yb - 4, 16, 'ct-cil-v') + dePie(x - 11, yb, 22, 16, 0, 'ct-cil')
-    + `<div class="ct-emp" data-x="${x}">${plano(x - 3, yb, 6, 4, 9, 'ct-vas')}${dePie(x - 18, YM - RG - 1, 36, 15, 0, 'ct-pala')}</div></div>`;
+  const puesto = (x, i) => `<div class="ct-est" style="--c:var(--s${i + 1})">`
+    + plano(x - 15, 2, 30, yb - 2, 16, 'ct-cil-v') + dePie(x - 15, yb, 30, 16, 0, 'ct-cil')
+    + dePie(x - 36, yb + 1, 72, 26, 16, 'ct-cara', `<span class="ct-ico">${ico(i)}</span><span class="ct-paso">Paso ${i + 1}</span><i class="ct-lamp"></i>`, 46)
+    + dePie(x - 20, YM + 1, 40, 18, 0, 'ct-laser', '<i></i>')
+    + (EMP.includes(i) || i === 6 ? `<div class="ct-emp" data-k="${i}">${plano(x - 3, yb, 6, 4, 9, 'ct-vas')}${dePie(x - 18, YM - RG - 1, 36, 15, 0, 'ct-pala')}</div>` : '')
+    + '</div>';
   pl.innerHTML = `<div class="ct-mundo">
     <svg width="${W}" height="196"><defs>
       <pattern id="ctRod" width="8" height="7" patternUnits="userSpaceOnUse"><rect width="8" height="7" style="fill:var(--ct-marco)"/><rect y="1" width="8" height="3" style="fill:var(--surface)"/></pattern></defs>
-      ${X.map((x) => rampa(x + DX)).join('')}
+      ${EMP.map((k) => rampa(X[k])).join('')}
       <path d="${camino}" fill="none" style="stroke:var(--ct-marco)" stroke-width="${2 * RG + 6}"/>
       <path d="${camino}" fill="none" style="stroke:var(--ct-cinta)" stroke-width="${2 * RG - 2}"/>
       <path class="ct-list" d="${camino}" fill="none" style="stroke:var(--ct-list)" stroke-width="${2 * RG - 10}" stroke-dasharray="3 14"/></svg>
+    ${plano(bx, by, bw, 2 * BPY + 12, 0, 'ct-bandeja')}${cuelga(bx + 4, by + 2 * BPY + 12, bw - 8, 5, 'ct-bandeja-f')}
     ${cuelga(XL, YM + RG + 3, fin - XL, 20, 'ct-lado')}${cuelga(XL, YR + RG + 3, finV - XL, 20, 'ct-lado')}
-    ${X.map((x, i) => empuja(x + DX, i)).join('')}${X.map(portico).join('')}
-    ${X.map((x, i) => `<span class="ct-n" style="left:${x + 26}px;top:${(YM + YR) / 2 - 8}px"></span>`).join('')}
-    <span class="ct-rot" style="left:${XL + 4}px;top:${YR + RG + 6}px">↩ las descartadas vuelven al principio</span></div>`;
+    ${X.map(puesto).join('')}
+    ${EMP.map((k) => `<span class="ct-n" style="left:${X[k] + 26}px;top:${(YM + YR) / 2 - 8}px"></span>`).join('')}
+    <span class="ct-rot" style="left:${XL + 4}px;top:${YR + RG + 6}px">↩ las descartadas vuelven al principio</span>
+    <span class="ct-rot" style="left:${bx + 6}px;top:${YR + RG + 6}px">▣ con operación abierta</span></div>`;
   const M = pl.querySelector('.ct-mundo');
-  CT.emp = [...pl.querySelectorAll('.ct-emp')]; CT.laser = pl.querySelectorAll('.ct-laser'); CT.lamp = pl.querySelectorAll('.ct-lamp'); CT.cara = pl.querySelectorAll('.ct-cara'); CT.n = pl.querySelectorAll('.ct-n');
+  CT.emp = []; pl.querySelectorAll('.ct-emp').forEach((e) => (CT.emp[+e.dataset.k] = e));
+  CT.laser = pl.querySelectorAll('.ct-laser'); CT.lamp = pl.querySelectorAll('.ct-lamp'); CT.cara = pl.querySelectorAll('.ct-cara'); CT.n = pl.querySelectorAll('.ct-n');
+  CT.ocup = Array(2 * BCOL).fill(null);
   // Las fichas empiezan en fila en la cinta de vuelta, camino del principio
   CT.cajas.clear(); let i = 0;
   for (const sym of CT.dest.keys()) {
@@ -1099,24 +1105,47 @@ function moverCadena(t) {
   if (!$('planta').clientWidth || document.hidden) return;
   const X = CT.X, L = [...CT.cajas.values()], R = (YR - YM) / 2, YC = YM + R;
   const delante = (c, o) => o.x > c.x || (o.x === c.x && o.id < c.id);
+  const hacia = (c, x, y, v) => { const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy); if (d <= v * dt) { c.x = x; c.y = y; return true; } c.x += (dx / d) * v * dt; c.y += (dy / d) * v * dt; return false; };
   for (const c of L) {
     const d = CT.dest.get(c.sym) || { k: 2, fuera: 1 };
     if (c.f === 'ida' || c.f === 'quieta') {
-      let stop = d.fuera ? X[d.k] + DX : X[d.k], fuera = d.fuera;
-      if (stop < c.x - 1) { const k = X.findIndex((x) => x + DX >= c.x - 1); stop = X[k < 0 ? 6 : k] + DX; fuera = 1; } // ya la había pasado: la saca por el empujador más cercano
-      let lim = stop;
-      for (const o of L) if (o !== c && ['ida', 'quieta', 'mira'].includes(o.f) && delante(c, o)) lim = Math.min(lim, o.x - GAP);
-      const nx = Math.max(c.x, Math.min(lim, c.x + VEL * dt)), base = fuera ? stop - DX : stop;
-      X.forEach((x, k) => { if (c.x < x && nx >= x && x < base - 1) { c.stk[k].classList.add('on'); const l = CT.lamp[k]; if (CT.cara[k].classList.contains('ok')) { l.classList.add('fl'); setTimeout(() => l.classList.remove('fl'), 220); } } });
-      c.x = nx; c.f = 'ida';
-      if (c.x >= stop - 0.5) { if (fuera) { c.f = 'mira'; c.t = 0; c.k = X.findIndex((x) => Math.abs(x + DX - stop) < 1); CT.laser[c.k]?.classList.add('on'); } else c.f = 'quieta'; }
+      // fuera: 1 = la echa a la cinta de vuelta, 2 = a la bandeja de las abiertas, 0 = se queda en la cinta
+      let k = d.k, fuera = d.fuera ? 1 : k === 6 ? 2 : 0;
+      if (X[k] < c.x - 1) { const e = EMP.find((j) => X[j] >= c.x - 1); if (e === undefined) fuera = -1; else { k = e; fuera = 1; } } // ya lo había pasado
+      if (fuera === -1) c.f = 'sale';
+      else {
+        let lim = X[k];
+        for (const o of L) if (o !== c && ['ida', 'quieta', 'mira'].includes(o.f) && delante(c, o)) lim = Math.min(lim, o.x - GAP);
+        const nx = Math.max(c.x, Math.min(lim, c.x + VEL * dt));
+        X.forEach((x, j) => { if (j < k && c.x < x && nx >= x) { c.stk[j].classList.add('on'); const l = CT.lamp[j]; if (CT.cara[j].classList.contains('ok')) { l.classList.add('fl'); setTimeout(() => l.classList.remove('fl'), 220); } } });
+        c.x = nx; c.f = 'ida';
+        if (c.x >= X[k] - 0.5) { if (fuera) { c.f = 'mira'; c.t = 0; c.k = k; c.a = fuera; CT.laser[k]?.classList.add('on'); } else c.f = 'quieta'; }
+      }
     } else if (c.f === 'mira') {
       c.t += dt;
-      if (c.t > 0.5 && !L.some((o) => (o.f === 'vuelta' && Math.abs(o.x - c.x) < GAP) || (o.f === 'baja' && o !== c))) { CT.laser[c.k]?.classList.remove('on'); empujar(c.k, true); c.f = 'baja'; }
+      const hueco = CT.ocup.indexOf(null);
+      if (c.t > 0.5 && (c.a === 2 ? hueco >= 0 && !L.some((o) => o.f === 'abandeja')
+        : !L.some((o) => (o.f === 'vuelta' && Math.abs(o.x - c.x) < GAP) || (o.f === 'baja' && o !== c)))) {
+        CT.laser[c.k]?.classList.remove('on'); empujar(c.k, true);
+        if (c.a === 2) { c.hueco = hueco; CT.ocup[hueco] = c.sym; c.stk[6].classList.add('on'); c.f = 'abandeja'; } else c.f = 'baja';
+      }
     } else if (c.f === 'baja') {
       c.y = Math.min(YR, c.y + 240 * dt);
       if (c.y > YM + RG + 16 && !c.vuelve) { c.vuelve = 1; empujar(c.k, false); }
       if (c.y >= YR) { c.f = 'vuelta'; c.vuelve = 0; }
+    } else if (c.f === 'abandeja') {
+      // la pala la saca de la cinta y la ficha se coloca en su hueco de la bandeja
+      if (c.y < YM + RG + 14) c.y = Math.min(YM + RG + 14, c.y + 240 * dt);
+      else { if (!c.vuelve) { c.vuelve = 1; empujar(c.k, false); } const h = CT.hueco(c.hueco); if (hacia(c, h.x, h.y, 220)) { c.f = 'bandeja'; c.vuelve = 0; } }
+    } else if (c.f === 'bandeja') {
+      if (d.k !== 6 || d.fuera) { CT.ocup[c.hueco] = null; c.f = 'sale'; } // se ha cerrado: vuelve al principio
+      else { const h0 = CT.ocup.indexOf(null); if (h0 >= 0 && h0 < c.hueco) { CT.ocup[c.hueco] = null; CT.ocup[h0] = c.sym; c.hueco = h0; } // se corren para no dejar huecos
+        const h = CT.hueco(c.hueco); hacia(c, h.x, h.y, 160); }
+    } else if (c.f === 'sale') {
+      // va por el suelo hasta el final de la cinta de vuelta, de una en una
+      const dist = (o) => Math.hypot(CT.finV - o.x, YR - o.y);
+      if (!L.some((o) => o !== c && o.f === 'sale' && dist(o) < dist(c) && Math.hypot(o.x - c.x, o.y - c.y) < GAP)
+        && hacia(c, CT.finV, YR, 220) && !L.some((o) => o !== c && o.f === 'vuelta' && o.x > CT.finV - GAP)) c.f = 'vuelta';
     } else if (c.f === 'vuelta') {
       let lim = XL;
       for (const o of L) if (o !== c && o.f === 'vuelta' && (o.x < c.x || (o.x === c.x && o.id < c.id))) lim = Math.max(lim, o.x + GAP);
