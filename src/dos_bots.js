@@ -1,4 +1,5 @@
-// Arranca a la vez el bot del vídeo (8790) y la rueda de 10 agentes (8791) en la misma ventana.
+// Arranca a la vez el bot Pump (8790) y la rueda de 10 agentes (8791) en la misma ventana.
+// El bot del vídeo (grok_bot.js) ya no se arranca: lo sustituye Pump. Su historial sigue en data/grok/.
 // No borra nada: cada bot sigue con su saldo y sus monedas guardadas en data/.
 // Uso: node src/dos_bots.js   ·   Ctrl+C para los dos.
 import { spawn } from 'node:child_process';
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const BOTS = [
-  { nombre: 'video', archivo: 'grok_bot.js', color: 36, web: 'http://localhost:8790' },
+  { nombre: 'pump', archivo: 'pump_bot.js', color: 36, web: 'http://localhost:8790' },
   { nombre: 'rueda', archivo: 'rueda_bot.js', color: 33, web: 'http://localhost:8791' },
 ];
 const hora = () => new Date().toLocaleTimeString('es-ES');
