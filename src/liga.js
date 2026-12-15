@@ -20,7 +20,8 @@ export const BOTS = [
   { id: 'actual', nombre: 'Tu bot', que: 'El de siempre, agresividad 5' },
   { id: 'ciegas', nombre: 'Monedas a ciegas', que: 'Igual, con las 12 criptos más negociadas de 2022', monedas: CIEGAS },
   { id: 'sincortos', nombre: 'Solo compras', que: 'Sin ventas en corto', corto: null },
-  { id: 'sinregla', nombre: 'Sin el 10 %', que: 'Vende en corto aunque la moneda no vaya peor que Bitcoin', corto: { gap: -1e6, rr: 2 } },
+  // 15 dic: sin límite de abiertas (las 12 a la vez, compras y cortos), a petición. En el pasado salía peor: gana menos y cae más
+  { id: 'sinregla', nombre: 'Sin el 10 %', que: 'Vende en corto aunque la moneda no vaya peor que Bitcoin, y puede tener las 12 abiertas a la vez', corto: { gap: -1e6, rr: 2 }, maxCompras: 12, maxCortos: 12 },
   { id: 'afinado', nombre: 'Afinado', que: 'Los ajustes que casi aprobaron: máximo de 18 días y mínimo de 5', compra: { n: 108, rr: 3 }, corto: { gap: 10, rr: 2, low: 30 } },
   { id: 'agresivo', nombre: 'Agresivo', que: 'Agresividad 7, como el del vídeo', riesgo: 0.007 },
   { id: 'mercado', nombre: 'Según el mercado', que: 'Arriesga más cuando la mayoría de monedas acompaña, y menos cuando no', segunMercado: true },
