@@ -7,6 +7,7 @@
 //   RISK      cada 20 s: vende si cae un 8 %; si llega a +15 %, la deja correr y vende si cae un 10 % desde lo más alto.
 //             Si se llevan el dinero de la moneda (rug pull), vende por lo poco que quede.
 //             Cada minuto pregunta a Jupiter cuánto daría de verdad por cada una: si nadie la compra, la da por perdida.
+//             Si una moneda mueve menos de 10.000 $ en la última hora, la vende: está parada y podría quedarse atrapado.
 //   LOGGER    lo apunta todo
 // No toca dinero real: no hay cartera, ni claves, ni órdenes. Solo lee precios públicos.
 //   node src/grok_bot.js      →  http://localhost:8790
@@ -18,7 +19,7 @@ import { ROOT } from './candles.js';
 const API = 'https://api.geckoterminal.com/api/v2/networks/solana';
 const DIR = path.join(ROOT, 'data', 'grok'), FILE = path.join(DIR, 'estado.json');
 const PORT = Number(process.env.PORT) || 8790;
-const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01, vendenMin: 0.1, autoMax: 0.5, paresMax: 0.8 };
+const REGLAS = { capital: 200, volMin: 40000, liqMin: 10000, parte: 0.1, stop: 0.08, activa: 0.15, cola: 0.1, comision: 0.0025, deslizBase: 0.003, gas: 0.01, vendenMin: 0.1, autoMax: 0.5, paresMax: 0.8, paradaVol: 10000 };
 const AGENTES = {
   scout: 'Mira las monedas nuevas de Solana',
   filter: `Deja pasar las que mueven ≥ ${(REGLAS.volMin / 1000).toFixed(0)}.000 $ en 1 h`,
@@ -245,6 +246,30 @@ async function ventaReal(p) {
     : `nadie la compra: Jupiter solo daría ${usd(real)} por ella y GeckoTerminal decía ${usd(dice)} (tenía el precio congelado). Era una trampa`);
 }
 
+// MONEDAS PARADAS: las que ya casi no mueven dinero suben tan despacio que nunca tocan el stop, y el bot se quedaba días con ellas.
+// Cada minuto mira en DexScreener (no gasta turnos de GeckoTerminal) cuánto ha movido cada abierta en la última hora, sumando todos sus
+// mercados. Si dos veces seguidas es menos de 10.000 $, la vende. Sin datos, no vende. La primera hora no se mira: aún no hay una hora entera.
+let paradaT = 0;
+async function paradas() {
+  if (Date.now() - paradaT < 60000) return;
+  paradaT = Date.now();
+  for (const p of Object.values(E.abiertas)) {
+    if (Date.now() - p.t < 3600000) continue;
+    let v;
+    try {
+      // token-pairs da todos los mercados de la moneda (tokens/v1 solo da uno, y a veces no es el que más mueve)
+      const r = await fetch(`https://api.dexscreener.com/token-pairs/v1/solana/${p.id}`, { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) continue;
+      const M = await r.json();
+      if (!M.some((x) => x.pairAddress === p.pool)) continue; // si falta el mercado donde la compramos, el dato está incompleto
+      v = M.reduce((t, x) => t + (+x.volume?.h1 || 0), 0);
+    } catch { continue; }
+    if (v >= REGLAS.paradaVol) { p.parada = 0; continue; }
+    if ((p.parada = (p.parada || 0) + 1) < 2) continue;
+    vender(p, p.ultimo, `está parada: solo ha movido ${Math.round(v).toLocaleString('es-ES')} $ en la última hora`);
+  }
+}
+
 // Cada 20 s: Risk vigila las abiertas con su precio de ahora
 async function vigilar() {
   const ids = Object.keys(E.abiertas), antes = E.cerradas.length;
@@ -273,6 +298,7 @@ async function vigilar() {
     }
   }
   for (const p of Object.values(E.abiertas)) await ventaReal(p);
+  await paradas();
   E.curva.push([Date.now(), +valor().toFixed(4)]);
   if (E.curva.length > 20000) E.curva.splice(1, 2);
   if (E.cerradas.length === antes) E.agentes.risk = { t: Date.now(), txt: ids.length ? `Vigilo ${ids.length} abierta${ids.length > 1 ? "s" : ""} cada 20 s: ninguna ha tocado el stop.` : "Nada abierto que vigilar." };
