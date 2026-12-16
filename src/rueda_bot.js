@@ -27,7 +27,7 @@ import { ROOT } from './candles.js';
 
 const GT = 'https://api.geckoterminal.com/api/v2/networks/solana', JUP = 'https://lite-api.jup.ag', RPC = 'https://api.mainnet-beta.solana.com';
 const SOL = 'So11111111111111111111111111111111111111112';
-const DIR = path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json');
+const DIR = process.env.RUEDA_DIR || path.join(ROOT, 'data', 'rueda'), FILE = path.join(DIR, 'estado.json');
 const PORT = Number(process.env.PORT) || 8791;
 const REGLAS = {
   capital: 200, parte: 0.25, maxAbiertas: 3, volMin: 40000, liqMin: 10000, consenso: 0.8, stop: 0.12, activa: 0.15, cola: 0.1, gas: 0.01,
@@ -63,6 +63,21 @@ if (!Object.keys(E.watch || {}).length) try {
   const g = JSON.parse(await fs.readFile(path.join(ROOT, 'data', 'grok', 'estado.json'), 'utf8'));
   E.watch = Object.fromEntries(Object.entries(g.watch || {}).map(([k, w]) => [k, { token: w.token, nombre: limpia(w.nombre), creada: w.creada }]));
 } catch { E.watch ||= {}; }
+// Lo que valía cada moneda comprada: cuando hay muchos apuntes, se dejan unos 300 repartidos por todo el rato (antes se borraba el principio)
+const apretar = (h) => (h.length > 600 ? repartir(h, 300) : h);
+const repartir = (h, n) => { const paso = (h.at(-1)[0] - h[0][0]) / n; let sig = -Infinity; return h.filter(([t], i) => { if (i < h.length - 1 && t < sig) return false; sig = t + paso; return true; }); }; // unos n apuntes, repartidos en el tiempo
+// El saldo se apunta cada 5 s. Para no perder el histórico, los puntos viejos se aclaran (uno por minuto a partir de 6 h,
+// uno cada 5 min a partir de 3 días) en vez de borrarse
+function aclarar(c) {
+  const ahora = Date.now(); let ult = 0;
+  return c.filter(([t], i) => { const v = ahora - t, paso = v > 72 * 3600e3 ? 300000 : v > 6 * 3600e3 ? 60000 : 0; if (i && i < c.length - 1 && t - ult < paso) return false; ult = t; return true; });
+}
+// Hasta el 16/12 los puntos viejos se borraban. El trozo perdido se rehace con las operaciones cerradas (que están todas): el saldo tras cada venta
+if (E.curva.length > 2 && E.curva[1][0] - E.curva[0][0] > 30 * 60000) {
+  const [ini, fin] = [E.curva[0], E.curva[1]], hueco = []; let v = ini[1];
+  for (const o of [...E.cerradas].sort((a, b) => a.cerrada - b.cerrada)) { if (o.cerrada <= ini[0] || o.cerrada >= fin[0]) continue; hueco.push([o.cerrada - 1000, +v.toFixed(4)]); v += o.resultado; hueco.push([o.cerrada, +v.toFixed(4)]); }
+  E.curva.splice(1, 0, ...hueco);
+}
 const guardar = () => fs.mkdir(DIR, { recursive: true }).then(() => fs.writeFile(FILE, JSON.stringify(E)));
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,7 +164,7 @@ function fantasma(c, R, inv) {
 }
 function cerrarF(p, recibido, motivo) {
   F.abiertas = F.abiertas.filter((x) => x !== p);
-  F.cerradas.unshift({ ...p, recibido, resultado: recibido - p.invertido, pct: recibido / p.invertido - 1, cerrada: Date.now(), motivo, hist: p.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) });
+  F.cerradas.unshift({ ...p, recibido, resultado: recibido - p.invertido, pct: recibido / p.invertido - 1, cerrada: Date.now(), motivo, hist: repartir(p.hist, 60) });
 }
 async function vigilarF() {
   if (!F.abiertas.length) return;
@@ -161,7 +176,7 @@ async function vigilarF() {
     p.sinRuta = 0;
     const v = (q.out / 1e9) * sol - REGLAS.gas;
     if (v > p.valor * 10) continue; // salto increíble: igual que la rueda, no me lo creo
-    p.valor = v; p.hist.push([Date.now(), +v.toFixed(4)]); if (p.hist.length > 400) p.hist.splice(1, 1);
+    p.valor = v; p.hist.push([Date.now(), +v.toFixed(4)]); p.hist = apretar(p.hist);
     const activa = p.pico >= p.invertido * (1 + REGLAS.activa);
     if (!activa && v <= p.invertido * (1 - REGLAS.stop)) cerrarF(p, v, 'cae un 12 %');
     else if (activa && v <= p.pico * (1 - REGLAS.cola)) cerrarF(p, v, `cae un 10 % desde lo más alto (${pc(p.pico / p.invertido - 1)})`);
@@ -350,7 +365,7 @@ async function comprar(c, R, inv) {
 function cerrar(p, recibido, motivo, castigo) {
   recibido = Math.max(0, recibido);
   E.cash += recibido; E.costes += REGLAS.gas;
-  const op = { id: p.id, pool: p.pool, nombre: p.nombre, invertido: p.invertido, recibido, resultado: recibido - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo, consenso: p.consenso, hist: p.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) };
+  const op = { id: p.id, pool: p.pool, nombre: p.nombre, invertido: p.invertido, recibido, resultado: recibido - p.invertido, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo, consenso: p.consenso, hist: repartir(p.hist, 60) };
   E.cerradas.unshift(op); if (E.cerradas.length > 3000) E.cerradas.length = 3000;
   E.abiertas = E.abiertas.filter((x) => x !== p);
   if (castigo === 'negra') E.negra[p.id] = motivo; else E.espera[p.id] = Date.now() + REGLAS.espera * 60000;
@@ -367,7 +382,7 @@ async function vigila1(p) {
     p.sinRuta = 0;
     const v = (q.out / 1e9) * sol - REGLAS.gas;
     if (v > p.valor * 10) decir('executor', `${p.nombre}: dice valer ${Math.round(v / p.valor)} veces más en ${REGLAS.mira} s. No me lo creo; sigo con el valor de antes.`, 'mal');
-    else { p.valor = v; p.hist.push([Date.now(), v]); if (p.hist.length > 400) p.hist.splice(1, 1); }
+    else { p.valor = v; p.hist.push([Date.now(), v]); p.hist = apretar(p.hist); }
   }
   if (sigue(p)) {
     // CREADOR y mayor cartera: si venden, salimos al momento
@@ -388,13 +403,50 @@ async function vigila1(p) {
 async function vigilar() {
   await Promise.all([...E.abiertas].map(vigila1));
   for (const [k, t] of Object.entries(E.espera)) if (t < Date.now()) delete E.espera[k];
-  E.curva.push([Date.now(), +valor().toFixed(4)]); if (E.curva.length > 20000) E.curva.splice(1, 2);
+  E.curva.push([Date.now(), +valor().toFixed(4)]); if (E.curva.length > 20000) E.curva = aclarar(E.curva);
   await guardar();
 }
 
 (async function bucle() { while (true) { const t = Date.now(); E.fase = 'cadena'; try { await cadena(); } catch (e) { decir('scout', 'Error en la vuelta: ' + e.message, 'mal'); } E.fase = ''; E.ultimaVuelta = Date.now() - t; E.prox.scan = Math.max(Date.now() + 2000, t + REGLAS.vuelta * 1000); await guardar(); await espera(E.prox.scan - Date.now()); } })();
 (async function bucle3() { while (true) { try { await vigilarF(); } catch {} await espera(10000); } })(); // compras fantasma, cada 10 s
 (async function bucle2() { while (true) { try { await vigilar(); } catch (e) { decir('executor', 'Error vigilando: ' + e.message, 'mal'); } E.prox.risk = Date.now() + REGLAS.mira * 1000; await espera(REGLAS.mira * 1000); } })();
+
+// ---------- Velas de cada moneda, para ver dónde entramos y salimos ----------
+// Vienen de GeckoTerminal y se guardan en data/rueda/velas. Tres series: de 1 min (16 h alrededor de la operación), de 15 min y de 4 h (toda su vida)
+const VDIR = path.join(DIR, 'velas'), SERIES = { '1m': ['minute', 1], '15m': ['minute', 15], '4h': ['hour', 4] };
+let cola = Promise.resolve();
+async function velas(op, serie, insistir) {
+  const viva = !op.cerrada, fin = op.cerrada ? op.cerrada + 4 * 3600e3 : Infinity, f = path.join(VDIR, `${op.pool}_${serie}_${serie === '1m' ? op.abierta || op.t : 'todo'}.json`);
+  let c = null; try { c = JSON.parse(await fs.readFile(f, 'utf8')); } catch {}
+  const vale = (x) => x && (serie === '1m' ? x.t >= fin || Date.now() - x.t < (viva ? 20000 : 600000) : Date.now() - x.t < 1800000);
+  if (vale(c)) return c;
+  const [tipo, n] = SERIES[serie], antes = serie === '1m' && Date.now() > fin ? `&before_timestamp=${Math.ceil(fin / 1000)}` : '';
+  // De una en una. Si GeckoTerminal está saturado, la rueda deja de preguntarle unos segundos para que entre esta
+  const turno = cola.then(async () => {
+    for (let k = 0; k < (insistir ? 12 : 1); k++) {
+      const { status, j } = await json(`${GT}/pools/${op.pool}/ohlcv/${tipo}?aggregate=${n}&limit=1000&currency=usd${antes}`, { headers: { Accept: 'application/json' } });
+      const l = j?.data?.attributes?.ohlcv_list;
+      if (l) { const d = { t: Date.now(), velas: l.reverse().filter((v) => v[4] > 0) }; await fs.mkdir(VDIR, { recursive: true }); await fs.writeFile(f, JSON.stringify(d)); return d; }
+      if (status === 404) return { t: Date.now(), velas: [] };
+      if (insistir) { gtLibre = Date.now() + 8000; await espera(5000); }
+    }
+    return c;
+  });
+  cola = turno.catch(() => {}); return turno;
+}
+// Por detrás y sin prisa, va guardando las velas de las operaciones cerradas que aún no las tienen: así se abren al momento
+(async function bucle4() {
+  const hechas = new Set();
+  while (true) {
+    await espera(45000);
+    try {
+      if (Date.now() < gtLibre) continue;
+      const o = E.cerradas.find((x) => Date.now() - x.cerrada > 300000 && !hechas.has(x.id + x.abierta)); if (!o) continue;
+      const ya = await fs.access(path.join(VDIR, `${o.pool}_1m_${o.abierta}.json`)).then(() => true, () => false);
+      if (ya || await velas(o, '1m', false)) hechas.add(o.id + o.abierta);
+    } catch {}
+  }
+})();
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -410,8 +462,15 @@ http.createServer(async (req, res) => {
       aciertos: c.filter((x) => x.resultado > 0).length, fallos: c.filter((x) => x.resultado <= 0).length, cerrado: c.reduce((a, x) => a + x.resultado, 0),
     }));
   }
+  if (u.pathname === '/velas') {
+    const id = u.searchParams.get('id'), t = +u.searchParams.get('t'), serie = u.searchParams.get('serie'), op = E.cerradas.find((x) => x.id === id && x.abierta === t) || E.abiertas.find((x) => x.id === id && x.t === t);
+    if (!op || !SERIES[serie]) return res.writeHead(404).end();
+    const d = await velas(op, serie, true).catch(() => null);
+    return res.writeHead(d ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(d || {}));
+  }
   if (req.method === 'POST' && u.pathname === '/pausa') { E.pausado = !E.pausado; decir('executor', E.pausado ? 'En pausa: no compro nada nuevo (sigo vigilando las que tengo).' : 'En marcha otra vez.'); await guardar(); return res.writeHead(204).end(); }
   if (req.method === 'POST' && u.pathname === '/reiniciar') { E = { ...nuevo(), nmsg: E.nmsg, prox: E.prox, fase: '', watch: E.watch || {} }; decir('executor', 'Empieza de nuevo con 200 $ ficticios.'); await guardar(); return res.writeHead(204).end(); }
+  if (u.pathname === '/operacion.js') return res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }).end(await fs.readFile(path.join(ROOT, 'src', 'operacion.js')));
   if (u.pathname === '/' || u.pathname === '/index.html') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await fs.readFile(path.join(ROOT, 'src', 'rueda.html')));
   res.writeHead(404).end();
 }).listen(PORT, '127.0.0.1', () => console.log(`Rueda de 10 agentes (dinero ficticio): http://localhost:${PORT}`));

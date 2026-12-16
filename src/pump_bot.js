@@ -54,6 +54,15 @@ async function guardar() {
   guardando = false;
 }
 
+// Lo que valía cada moneda comprada: cuando hay muchos apuntes, se dejan unos 300 repartidos por todo el rato (antes se borraba el principio)
+const apretar = (h) => (h.length > 600 ? repartir(h, 300) : h);
+const repartir = (h, n) => { const paso = (h.at(-1)[0] - h[0][0]) / n; let sig = -Infinity; return h.filter(([t], i) => { if (i < h.length - 1 && t < sig) return false; sig = t + paso; return true; }); }; // unos n apuntes, repartidos en el tiempo
+// El saldo se apunta cada 5 s. Para no perder el histórico, los puntos viejos se aclaran (uno por minuto a partir de 6 h,
+// uno cada 5 min a partir de 3 días) en vez de borrarse
+function aclarar(c) {
+  const ahora = Date.now(); let ult = 0;
+  return c.filter(([t], i) => { const v = ahora - t, paso = v > 72 * 3600e3 ? 300000 : v > 6 * 3600e3 ? 60000 : 0; if (i && i < c.length - 1 && t - ult < paso) return false; ult = t; return true; });
+}
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const eur = (x) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2).replace('.', ',') + ' €';
 const mas = (x) => (x >= 0 ? '+' : '') + eur(x);
@@ -295,7 +304,7 @@ async function comprar(r, R, inv) {
 function vender(p, recibido, motivo, negra) {
   recibido = Math.max(0, recibido); E.cash += recibido;
   const res = recibido - p.invertido;
-  E.cerradas.unshift({ id: p.id, pool: p.pool, nombre: p.nombre, img: p.img, invertido: p.invertido, recibido, resultado: res, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo, hist: p.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) });
+  E.cerradas.unshift({ id: p.id, pool: p.pool, nombre: p.nombre, img: p.img, invertido: p.invertido, recibido, resultado: res, pico: p.pico, abierta: p.t, cerrada: Date.now(), motivo, hist: repartir(p.hist, 60) });
   if (E.cerradas.length > 2000) E.cerradas.length = 2000;
   E.abiertas = E.abiertas.filter((x) => x !== p);
   if (negra) E.negra[p.id] = Date.now(); else E.espera[p.id] = Date.now() + REGLAS.descansa * MIN;
@@ -318,7 +327,7 @@ async function vigilar() {
     if (Date.now() - mirarVol > MIN) { mirarVol = Date.now(); await paradas(); }
   }
   for (const [k, t] of Object.entries(E.espera)) if (t < Date.now()) { delete E.espera[k]; for (const r of Object.values(E.radar)) if (r.id === k) delete r.veto; }
-  E.curva.push([Date.now(), +valor().toFixed(3)]); if (E.curva.length > 20000) E.curva.splice(1, 2);
+  E.curva.push([Date.now(), +valor().toFixed(3)]); if (E.curva.length > 20000) E.curva = aclarar(E.curva);
 }
 async function vigila1(p, px) {
   if (px > 0 && px < p.px * 5) p.valor = p.real * (px / p.px);
@@ -337,7 +346,7 @@ async function vigila1(p, px) {
     }
   }
   if (!sigue(p)) return;
-  p.hist.push([Date.now(), +p.valor.toFixed(4)]); if (p.hist.length > 400) p.hist.splice(1, 1);
+  p.hist.push([Date.now(), +p.valor.toFixed(4)]); p.hist = apretar(p.hist);
   const m = salida(p); if (m) return vender(p, p.valor, m);
   if (p.valor > p.pico) { if (p.pico < p.invertido * (1 + REGLAS.activa) && p.valor >= p.invertido * (1 + REGLAS.activa)) decir('cartera', `${p.nombre} ya va ${pc(p.valor / p.invertido - 1)}: la dejo correr.`, 'bien'); p.pico = p.valor; }
 }

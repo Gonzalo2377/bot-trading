@@ -105,13 +105,16 @@
   .tag.off { border-color: var(--line-2); color: var(--text-3); background: none; }
   .tabs { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; } .tabs button { background: none; border: 0; padding: 3px 9px; font-size: 10.5px; letter-spacing: .6px; color: var(--text-3); cursor: pointer; } .tabs button.on { background: var(--or-soft); color: var(--or-2); }
   .est { padding: 6px 16px 2px; font: 500 14.5px/1.5 var(--sans); color: var(--text-2); } .est b { color: var(--text); } .est .up, .ph .up, .op .up { color: var(--gr); } .est .dn, .ph .dn, .op .dn { color: var(--rd); } .est .av { vertical-align: -4px; }
-  .chart { height: 270px; padding: 6px 8px 0 12px; position: relative; } .chart svg { cursor: crosshair; }
-  .tip { position: absolute; transform: translateX(-50%); background: #1d1813; border: 1px solid var(--line-2); border-radius: 8px; padding: 5px 9px; font-size: 11.5px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; box-shadow: 0 8px 20px rgba(0,0,0,.4); } .tip .up { color: var(--gr); } .tip .dn { color: var(--rd); }
-  .ops { display: flex; gap: 6px; padding: 8px 16px 14px; overflow-x: auto; scrollbar-width: thin; }
-  .op { flex: none; display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 11px; background: rgba(255,255,255,.015); cursor: pointer; text-align: left; font-size: 10.5px; color: var(--text-3); transition: border-color .2s, background .2s; } .op b { font-size: 12.5px; color: var(--text); } .op:hover { border-color: var(--text-4); } .op.on { border-color: var(--or); background: var(--or-soft); }
-  .tag b { font-weight: 800; } .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .chart text { font-family: var(--mono); }
-  .ph .lg { margin-left: auto; font: 10.5px var(--mono); color: var(--text-3); white-space: nowrap; } .ph .lg i { font-style: normal; margin-left: 8px; } .ph .lg .up { color: var(--gr); } .ph .lg .dn { color: var(--rd); }
+  .tag b { font-weight: 800; }
+  .money { margin-top: 12px; } .money .ph { padding: 4px 16px 0; row-gap: 8px; }
+  .chart { height: 430px; position: relative; margin: 4px 6px 8px 10px; } .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; } .chart canvas.op { cursor: pointer; } .chart canvas.mov { cursor: grabbing; }
+  .rng { margin-left: auto; display: inline-flex; border: 1px solid var(--line-2); border-radius: 10px; padding: 2px; } .rng button { background: none; border: 0; padding: 5px 12px; border-radius: 7px; font-size: 12px; color: var(--text-2); cursor: pointer; transition: background .12s, color .12s; } .rng button:hover { color: var(--text); } .rng button[aria-pressed=true] { background: var(--or-soft); color: var(--or-2); }
+  .tip { position: absolute; left: 0; top: 0; background: #1d1813; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 12px; font-size: 12px; line-height: 1.5; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: 0 12px 28px rgba(0,0,0,.5); z-index: 3; } .tip .up { color: var(--gr); } .tip .dn { color: #ff6573; } .tip i { font-style: normal; color: #9c8f81; }
+  .opl { height: 372px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; padding: 6px 8px 10px; }
+  .fo { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) 84px 92px; gap: 12px; align-items: center; padding: 7px 10px; border: 0; background: none; border-radius: 11px; text-align: left; cursor: pointer; transition: background .12s; } .fo:hover { background: rgba(255,170,90,.07); } .fo:focus-visible, .rng button:focus-visible { outline: 2px solid var(--or); outline-offset: -1px; } .fo .av { width: 30px; height: 30px; font-size: 11px; }
+  .fo .a { min-width: 0; } .fo .a b { display: block; font: 700 14px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fo .a span { display: block; font-size: 11.5px; color: #8d8072; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fo svg { width: 84px; height: 28px; display: block; overflow: visible; } .fo .d { text-align: right; font-variant-numeric: tabular-nums; font-size: 11.5px; } .fo .d b { display: block; font-size: 13.5px; } .fo .up { color: var(--gr); } .fo .dn { color: #ff6573; } .fo.viva { background: var(--or-soft); }
+  .ln.clic { cursor: pointer; } .ln.clic:hover { background: rgba(255,170,90,.06); }
   .log { height: 372px; overflow: hidden; padding: 6px 0 0; position: relative; }
   .log::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
   .ln { padding: 6px 16px 6px; border-top: 1px solid rgba(255,255,255,.03); font-size: 11.5px; }
@@ -136,6 +139,7 @@
     .low { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
+    .chart { height: 340px; margin: 4px 2px 8px 4px; } .rng { margin-left: 0; } .fo { grid-template-columns: 30px minmax(0, 1fr) 88px; } .fo svg { display: none; }
     .app { padding: 12px 10px 30px; } .tt { flex: 1 1 calc(100% - 62px); min-width: 0; } .sp { display: none; } .ctl { order: 5; align-self: flex-end; } .tt h1 { font-size: 20px; } .bal .v { font-size: 32px; } .logo { width: 46px; height: 46px; } .logo svg { width: 32px; height: 32px; }
     .bal { text-align: left; order: 4; flex: 1; } .bal .k { justify-content: flex-start; }
     .stat .v { font-size: 22px; } .main { padding: 12px; }
@@ -180,14 +184,18 @@
     </div>
   </section>
 
+  <section class="panel money"><div class="lbl" style="padding:14px 16px 0">Tu dinero</div><div class="est" id="est"></div>
+    <div class="ph"><h3>Tu saldo</h3><span class="m" id="chm"></span><div class="rng" id="rng" role="group" aria-label="Periodo"><button data-r="1">1 h</button><button data-r="6">6 h</button><button data-r="24">24 h</button><button data-r="0">Todo</button></div></div>
+    <div class="chart" id="chart"><canvas aria-label="Gráfico del saldo con cada venta"></canvas><div class="tip" id="tip"></div></div></section>
   <div class="low">
-    <section class="panel"><div class="lbl" style="padding:14px 16px 0">Tu dinero</div><div class="est" id="est"></div><div class="ph" id="chh"></div><div class="chart" id="chart"></div><div class="ops" id="ops"></div></section>
+    <section class="panel"><div class="ph"><div><div class="lbl">Operaciones</div><h3 style="margin-top:6px" id="opn">–</h3></div><div class="rng" id="ord" role="group" aria-label="Orden" style="align-self:flex-end"><button data-o="ult">Últimas</button><button data-o="mej">Mejores</button><button data-o="peo">Peores</button></div></div><div class="opl" id="ops"></div></section>
     <section class="panel"><div class="ph"><div><div class="lbl">Registro</div><h3 style="margin-top:6px">Lo último que ha pasado</h3></div><span class="m" id="lnn" style="margin-left:auto;align-self:flex-start"></span></div><div class="log" id="log"></div></section>
   </div>
   <div class="note">Dinero ficticio. Inspirado en un tuit que decía pasar de 45 $ a 2.128 $ en una noche, sin pruebas. Casi todas las monedas nuevas son trampas: esto enseña cómo trabaja la rueda, no es para ganar dinero.</div>
 </div>
 <dialog id="dlg"><h4>¿Empezar de nuevo?</h4><p>Se borra todo y vuelve a 200 $ ficticios. Si tiene una moneda comprada, se olvida.</p><div class="bs"><button id="no">Cancelar</button><button class="red" id="si">Empezar de nuevo</button></div></dialog>
 
+<script src="/operacion.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -459,18 +467,90 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // ---------- Abajo a la izquierda: tu dinero, en palabras y en una línea ----------
-let sel = null; // null: la primera moneda comprada si hay, si no el saldo · 'saldo' · 'a:' + moneda comprada · una operación cerrada
 const opKey = (o) => o.id + '@' + o.abierta;
 const pon = (n, html) => { if (n._h !== html) { n.innerHTML = html; n._h = html; } }; // solo toca la página si algo ha cambiado (así un clic no se pierde)
-const hms = (t) => new Date(t).toLocaleTimeString('es-ES');
-const dura = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' + (s % 60 && s < 600 ? ' ' + (s % 60) + ' s' : '') : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
+const hms = (t) => new Date(t).toLocaleTimeString('es-ES'), dm = (t) => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const dura = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
+const vivas = () => (window.__S?.abiertas || []).map((x) => ({ ...x, abierta: x.t, cerrada: null, resultado: x.valor - x.invertido }));
+const visor = VisorOperacion({ lista: () => [...vivas(), ...(L?.cerradas || [])], reglas: () => window.__S.reglas, avatar: av });
+const abrirOp = (k) => { const o = [...vivas(), ...L.cerradas].find((x) => opKey(x) === k); if (o) visor.abrir(o); };
+
+// El gráfico del saldo: toda la historia, con un punto y una barra por cada venta. Rueda: acercar · arrastrar: mover · clic: ver la operación
+const B = { V: null, r: 0, raton: null, cerca: null, ag: null };
+const cvs = $('chart').querySelector('canvas'), ctx = cvs.getContext('2d');
+function rango(S) { const a = S.inicio, b = S.ahora, m = Math.max((b - a) * .012, 20000); return [a - m, b + m]; }
+function pintaSaldo() {
+  const S = window.__S, W = cvs.clientWidth, H = cvs.clientHeight, dp = devicePixelRatio || 1; if (!S || !L || !W) return;
+  if (cvs.width !== Math.round(W * dp) || cvs.height !== Math.round(H * dp)) { cvs.width = Math.round(W * dp); cvs.height = Math.round(H * dp); }
+  ctx.setTransform(dp, 0, 0, dp, 0, 0); ctx.clearRect(0, 0, W, H);
+  const [r0, r1] = rango(S); if (!B.V || B.r != null) B.V = B.r ? { a: Math.max(r0, r1 - B.r * 3600e3), b: r1 } : { a: r0, b: r1 };
+  const { a, b } = B.V, pl = 8, der = 92, aba = 28, barras = 64, arr = 34, w = W - pl - der, y1 = H - aba - barras - 12, X = (t) => pl + ((t - a) / (b - a)) * w, base = S.reglas.capital;
+  // Un mínimo y un máximo por píxel: así no se pierde ningún pico aunque haya miles de puntos
+  const C0 = L.curva; let i0 = C0.findIndex(([t]) => t >= a); if (i0 < 0) i0 = C0.length; i0 = Math.max(0, i0 - 1); const pts = []; let px = null;
+  for (let i = i0; i < C0.length; i++) { const [t, v] = C0[i], x = Math.round(X(t)); if (!px || px.x !== x) pts.push(px = { x, p: v, lo: v, hi: v, u: v, t }); else { px.lo = Math.min(px.lo, v); px.hi = Math.max(px.hi, v); px.u = v; } if (t > b) break; }
+  if (pts.length < 2) return;
+  let lo = Math.min(...pts.map((p) => p.lo)), hi = Math.max(...pts.map((p) => p.hi)); if (B.r === 0 || (lo < base && hi > base)) { lo = Math.min(lo, base); hi = Math.max(hi, base); } const m = (hi - lo) * .09 || hi * .01; lo -= m; hi += m;
+  const Y = (v) => arr + (1 - (v - lo) / (hi - lo)) * (y1 - arr), letra = (n, p = 500) => { ctx.font = p + ' ' + n + 'px "JetBrains Mono", Consolas, monospace'; }, VE = '#36d98a', RO = '#ff4d5e';
+  // Cuadrícula con números redondos
+  const bruto = (hi - lo) / 5, mag = 10 ** Math.floor(Math.log10(bruto)), paso = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= bruto); letra(11); ctx.textBaseline = 'middle'; ctx.lineWidth = 1;
+  for (let v = Math.ceil(lo / paso) * paso; v < hi; v += paso) { const y = Math.round(Y(v)) + .5; ctx.strokeStyle = 'rgba(255,225,190,.07)'; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pl + w, y); ctx.stroke(); ctx.fillStyle = '#8d8072'; ctx.textAlign = 'left'; ctx.fillText(nf(v, paso < 1 ? 1 : 0) + ' $', pl + w + 10, y); }
+  const MI = 60000, pt = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 7200, 14400].map((x) => x * MI).find((x) => (b - a) / x <= w / 95) || 43200 * MI, z = new Date().getTimezoneOffset() * MI; let ud = ''; ctx.textAlign = 'center';
+  for (let t = Math.ceil((a - z) / pt) * pt + z; t < b; t += pt) { const x = Math.round(X(t)) + .5, d = dm(t), med = new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0; ctx.strokeStyle = med ? 'rgba(255,225,190,.17)' : 'rgba(255,225,190,.05)'; ctx.beginPath(); ctx.moveTo(x, arr); ctx.lineTo(x, H - aba); ctx.stroke(); if (x < pl + 26 || x > pl + w - 20) continue; const nd = d !== ud; ud = d; ctx.fillStyle = nd ? '#d8ccbf' : '#8d8072'; letra(11, nd ? 700 : 500); ctx.fillText(nd && b - a > 8 * 3600e3 ? d : hm(t), x, H - 12); }
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, 0, w + 7, H - aba + 1); ctx.clip();
+  // Verde por encima de lo que pusiste y rojo por debajo
+  const yb = Math.max(arr, Math.min(y1, Y(base))), linea = () => { ctx.beginPath(); pts.forEach((p, i) => { ctx[i ? 'lineTo' : 'moveTo'](p.x, Y(p.p)); if (p.hi !== p.lo) { ctx.lineTo(p.x, Y(p.hi)); ctx.lineTo(p.x, Y(p.lo)); ctx.lineTo(p.x, Y(p.u)); } }); };
+  for (const [c, rgb, t0, t1] of [[VE, '54,217,138', 0, yb], [RO, '255,77,94', yb, y1 + 8]]) {
+    if (t1 - t0 < 1) continue; ctx.save(); ctx.beginPath(); ctx.rect(0, t0, W, t1 - t0); ctx.clip();
+    linea(); ctx.lineTo(pts.at(-1).x, yb); ctx.lineTo(pts[0].x, yb); ctx.closePath(); const g = ctx.createLinearGradient(0, c === VE ? arr : y1, 0, yb); g.addColorStop(0, 'rgba(' + rgb + ',.34)'); g.addColorStop(1, 'rgba(' + rgb + ',.03)'); ctx.fillStyle = g; ctx.fill();
+    linea(); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
+  }
+  if (Y(base) > arr && Y(base) < y1) { ctx.setLineDash([3, 5]); ctx.strokeStyle = '#b3a698'; ctx.globalAlpha = .7; ctx.beginPath(); ctx.moveTo(pl, yb); ctx.lineTo(pl + w, yb); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; letra(11, 600); ctx.textAlign = 'left'; const t = 'empezaste con ' + nf(base, 0) + ' $'; ctx.fillStyle = 'rgba(15,13,11,.8)'; ctx.fillRect(pl + 4, yb + 5, ctx.measureText(t).width + 8, 17); ctx.fillStyle = '#b3a698'; ctx.fillText(t, pl + 8, yb + 14); }
+  // Ventas: un punto en la línea y una barra abajo con lo que ganó o perdió
+  const ops = L.cerradas.filter((o) => o.cerrada >= a && o.cerrada <= b), mx = Math.max(...ops.map((o) => Math.abs(o.resultado)), 1), ym = H - aba - barras / 2, en = (t) => { let l = 0, h = C0.length - 1; while (l < h) { const k = (l + h) >> 1; if (C0[k][0] < t) l = k + 1; else h = k; } return C0[l][1]; };
+  ctx.strokeStyle = 'rgba(255,225,190,.14)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pl, Math.round(ym) + .5); ctx.lineTo(pl + w, Math.round(ym) + .5); ctx.stroke();
+  const an = Math.max(2, Math.min(9, w / Math.max(ops.length, 1) * .5)); B.M = ops.map((o) => ({ o, x: X(o.cerrada), y: Y(en(o.cerrada)), c: o.resultado >= 0 ? VE : RO }));
+  for (const k of B.M) { const h = Math.max(2, Math.sqrt(Math.abs(k.o.resultado) / mx) * (barras / 2 - 2)); ctx.globalAlpha = !B.cerca || B.cerca === opKey(k.o) ? .95 : .4; ctx.fillStyle = k.c; ctx.fillRect(k.x - an / 2, k.o.resultado >= 0 ? ym - h : ym, an, h); } ctx.globalAlpha = 1;
+  const rad = (o) => Math.min(7.5, (ops.length > 90 ? 2.6 : 3.4) + Math.sqrt(Math.abs(o.resultado) / mx) * 4);
+  for (const k of [...B.M].sort((p, q) => Math.abs(q.o.resultado) - Math.abs(p.o.resultado))) { ctx.beginPath(); ctx.arc(k.x, k.y, rad(k.o), 0, 7); ctx.fillStyle = k.c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0f0d0b'; ctx.stroke(); }
+  // Las dos mejores y las dos peores, con su nombre
+  const or = [...B.M].sort((p, q) => q.o.resultado - p.o.resultado), cajas = [];
+  for (const [k, sube] of [...or.slice(0, 2).filter((x) => x.o.resultado > 0).map((x) => [x, true]), ...or.slice(-2).reverse().filter((x) => x.o.resultado < 0).map((x) => [x, false])]) {
+    letra(11, 700); const t = k.o.nombre.toUpperCase().slice(0, 14) + ' ' + usd(k.o.resultado, true), tw2 = ctx.measureText(t).width + 16; let lx = Math.max(pl + 2, Math.min(pl + w - tw2 - 2, k.x - tw2 / 2)), ly = sube ? k.y - 36 : k.y + 16; if (ly < 4) { ly = k.y - 10; lx = k.x - tw2 - 14 > pl ? k.x - tw2 - 14 : k.x + 14; } if (ly + 21 > y1 + 8) ly = y1 - 13;
+    if (cajas.some((q) => lx < q.x + q.w + 4 && lx + tw2 + 4 > q.x && ly < q.y + 25 && ly + 25 > q.y)) continue; cajas.push({ x: lx, y: ly, w: tw2 });
+    ctx.fillStyle = '#16120e'; ctx.strokeStyle = k.c; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(lx, ly, tw2, 21, 6); ctx.fill(); ctx.stroke(); ctx.fillStyle = sube ? VE : '#ff6573'; ctx.textAlign = 'left'; ctx.fillText(t, lx + 8, ly + 11);
+  }
+  ctx.restore();
+  // Saldo de ahora
+  const fin = X(S.ahora); if (S.ahora <= b) { const y = Y(S.valor); ctx.beginPath(); ctx.arc(fin, y, 4.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(fin, y, 8.5, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke(); const gana = S.valor >= base; ctx.fillStyle = gana ? VE : RO; ctx.beginPath(); ctx.roundRect(pl + w + 5, y - 12, der - 8, 24, 7); ctx.fill(); letra(12, 800); ctx.fillStyle = gana ? '#032313' : '#fff'; ctx.textAlign = 'center'; ctx.fillText(nf(S.valor) + ' $', pl + w + 5 + (der - 8) / 2, y + .5); }
+  // Ratón
+  const tip = $('tip'), q = B.raton; B.cerca = null; B.G = { pl, w };
+  if (!q || q.x < pl || q.x > pl + w || B.ag?.mov) { tip.style.opacity = 0; cvs.classList.remove('op'); return; }
+  const abajo = q.y > y1 + 8, k = B.M.map((x) => [x, abajo ? Math.abs(x.x - q.x) : Math.hypot(x.x - q.x, x.y - q.y)]).filter(([, d]) => d < (abajo ? 9 : 16)).sort((x, y) => x[1] - y[1])[0]?.[0]; cvs.classList.toggle('op', !!k);
+  let tx, ty;
+  if (k) {
+    B.cerca = opKey(k.o); ctx.beginPath(); ctx.arc(k.x, k.y, rad(k.o) + 4, 0, 7); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); tx = k.x; ty = k.y;
+    tip.innerHTML = av(k.o.nombre) + ' <b>$' + esc(k.o.nombre.toUpperCase()) + '</b> <b class="' + (k.o.resultado >= 0 ? 'up' : 'dn') + '">' + usd(k.o.resultado, true) + ' (' + pct(k.o.resultado / k.o.invertido) + ')</b><br><i>' + dm(k.o.cerrada) + ', ' + hm(k.o.cerrada) + ' · ' + dura(k.o.cerrada - k.o.abierta) + ' dentro</i><br>Pulsa para ver su gráfico';
+  } else {
+    const p = pts.reduce((x, y) => (Math.abs(y.x - q.x) < Math.abs(x.x - q.x) ? y : x)); tx = p.x; ty = Y(p.u); ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx, arr); ctx.lineTo(tx, H - aba); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(tx, ty, 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+    tip.innerHTML = '<b>' + nf(p.u) + ' $</b> <span class="' + (p.u >= base ? 'up' : 'dn') + '">' + usd(p.u - base, true) + '</span><br><i>' + dm(p.t) + ', ' + hms(p.t) + '</i>';
+  }
+  tip.style.opacity = 1; const tw3 = tip.offsetWidth, th = tip.offsetHeight; tip.style.transform = 'translate(' + Math.max(4, Math.min(W - tw3 - 4, tx + 18 + tw3 > W - der ? tx - tw3 - 18 : tx + 18)) + 'px,' + Math.max(2, Math.min(H - th - 2, ty - th / 2)) + 'px)';
+}
+{
+  const acota = () => { const [r0, r1] = rango(window.__S), n = Math.min(B.V.b - B.V.a, r1 - r0), a = Math.max(r0, Math.min(r1 - n, B.V.a)); B.V = { a, b: a + n }; B.r = n >= (r1 - r0) * .999 ? 0 : null; marca(); };
+  const marca = () => $('rng').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', B.r != null && +x.dataset.r === B.r));
+  $('rng').onclick = (e) => { const r = e.target.dataset.r; if (r != null) { B.r = +r; marca(); pintaSaldo(); } }; marca();
+  cvs.addEventListener('wheel', (e) => { if (!B.G) return; const k = Math.exp(Math.max(-100, Math.min(100, e.deltaY)) * .002), todo = B.r === 0; if (todo && k > 1) return; e.preventDefault(); const { a, b } = B.V, f = (e.offsetX - B.G.pl) / B.G.w, n = Math.max(5 * 60000, (b - a) * k), t = a + f * (b - a); B.V = { a: t - n * f, b: t + n * (1 - f) }; acota(); pintaSaldo(); }, { passive: false });
+  cvs.addEventListener('pointerdown', (e) => { B.ag = { x: e.offsetX, a: B.V?.a, b: B.V?.b, mov: false }; });
+  cvs.addEventListener('pointermove', (e) => { B.raton = { x: e.offsetX, y: e.offsetY }; if (B.ag && B.G && (B.ag.mov || Math.abs(e.offsetX - B.ag.x) > 4) && B.r !== 0) { if (!B.ag.mov) { B.ag.mov = true; cvs.setPointerCapture(e.pointerId); cvs.classList.add('mov'); } const d = ((B.ag.x - e.offsetX) / B.G.w) * (B.ag.b - B.ag.a); B.V = { a: B.ag.a + d, b: B.ag.b + d }; B.r = null; acota(); } requestAnimationFrame(pintaSaldo); });
+  addEventListener('pointerup', (e) => { if (!B.ag) return; const m = B.ag.mov; B.ag = null; cvs.classList.remove('mov'); if (!m && e.target === cvs) { pintaSaldo(); if (B.cerca) abrirOp(B.cerca); } }); cvs.addEventListener('pointercancel', () => { B.ag = null; });
+  cvs.addEventListener('pointerleave', () => { B.raton = null; requestAnimationFrame(pintaSaldo); });
+}
+
+let orden = 'ult';
+const raya = (h, c) => { if (!h || h.length < 2) return '<svg></svg>'; const v = h.map((x) => x[1]), a = Math.min(...v), b = Math.max(...v), t = h[0][0], T = h.at(-1)[0] - t || 1; return '<svg viewBox="0 0 84 28" aria-hidden="true"><path d="M' + h.map(([x, y]) => (((x - t) / T) * 84).toFixed(1) + ' ' + (26 - ((y - a) / (b - a || 1)) * 24).toFixed(1)).join('L') + '" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linejoin="round"/></svg>'; };
 function grafico(S) {
   const A = S.abiertas || [], ops = L.cerradas;
-  let modo = sel;
-  const viva = (m) => m?.startsWith('a:') && A.find((x) => 'a:' + x.id === m);
-  if (!modo || (modo.startsWith('a:') && !viva(modo)) || (modo !== 'saldo' && !modo.startsWith('a:') && !ops.some((o) => opKey(o) === modo))) modo = A.length ? 'a:' + A[0].id : 'saldo';
-  const p = viva(modo);
-  const o = ops.find((x) => opKey(x) === modo);
   // La frase de arriba: lo que pasa ahora mismo
   const inv = A.reduce((a, x) => a + x.invertido, 0), val = A.reduce((a, x) => a + x.valor, 0);
   pon($('est'), A.length > 1
@@ -478,76 +558,18 @@ function grafico(S) {
     : A.length
     ? `Ahora tienes comprada ${av(A[0].nombre)} <b>$${esc(A[0].nombre.toUpperCase())}</b> desde las ${hm(A[0].t)}. Pagaste <b>${usd(A[0].invertido)}</b> y si la vendieras ahora te darían <b>${usd(A[0].valor)}</b> (<span class="${A[0].valor >= A[0].invertido ? 'up' : 'dn'}">${pct(A[0].valor / A[0].invertido - 1)}</span>).`
     : `Ahora <b>no tienes ninguna moneda comprada</b>: la rueda sigue buscando. Tienes <b>${usd(S.cash)}</b> libres.`);
-  // Cabecera del gráfico
-  const h = $('chh');
-  if (modo === 'saldo') pon(h, `<h3>Tu saldo</h3><span class="m">empezaste con ${nf(S.reglas.capital, 0)} $ a las ${hm(S.inicio)}</span><span class="lg"><i class="up">●</i> vendida ganando <i class="dn">●</i> vendida perdiendo</span>`);
-  else if (p) pon(h, `${av(p.nombre)}<h3>$${esc(p.nombre.toUpperCase())}</h3><span class="m">lo que te darían por ella, cada ${S.reglas.mira} s</span><span class="tag">● COMPRADA AHORA</span>`);
-  else pon(h, `${av(o.nombre)}<h3>$${esc(o.nombre.toUpperCase())}</h3><span class="m">de ${hms(o.abierta)} a ${hms(o.cerrada)} · ${dura(o.cerrada - o.abierta)}</span><span class="tag off">VENDIDA · <b class="${o.resultado >= 0 ? 'up' : 'dn'}">${usd(o.resultado, true)}</b></span>`);
-  // Botones: saldo, la comprada y las operaciones cerradas
-  const chip = (k, a, b, c = '') => `<button class="op${k === modo ? ' on' : ''}" data-k="${esc(k)}"><span>${a}</span><b class="${c}">${b}</b></button>`;
-  pon($('ops'), chip('saldo', 'Saldo', usd(S.valor)) + A.map((x) => chip('a:' + x.id, `$${esc(x.nombre.toUpperCase())} · ahora`, pct(x.valor / x.invertido - 1), x.valor >= x.invertido ? 'up' : 'dn')).join('')
-    + ops.slice(0, 30).map((x) => chip(opKey(x), `$${esc(x.nombre.toUpperCase())} · ${hm(x.cerrada)}`, usd(x.resultado, true), x.resultado >= 0 ? 'up' : 'dn')).join(''));
-  $('ops').onclick = (ev) => { const b = ev.target.closest('.op'); if (b) { sel = b.dataset.k; grafico(window.__S); } };
-  // Los puntos, las líneas de referencia y las marcas
-  let pts, refs = [], marcas = [], base;
-  if (modo === 'saldo') {
-    pts = L.curva.length > 400 ? L.curva.filter((_, i, a) => i % Math.ceil(a.length / 400) === 0 || i === a.length - 1) : L.curva;
-    base = S.reglas.capital; refs.push({ v: base, txt: `empezaste con ${nf(base, 0)} $`, col: '#8a7d6f' });
-    const t0 = pts[0]?.[0] ?? 0;
-    for (const x of ops) if (x.cerrada >= t0) { const q = pts.find(([t]) => t >= x.cerrada) || pts.at(-1); marcas.push({ t: q[0], tc: x.cerrada, v: q[1], txt: usd(x.resultado, true), ok: x.resultado >= 0, n: x.nombre, r: x.resultado, k: opKey(x) }); }
-  } else {
-    const q = p || o;
-    pts = [...(q.hist || [])]; if (o) pts.push([o.cerrada, o.recibido]);
-    base = q.invertido;
-    refs.push({ v: base, txt: `pagaste ${usd(base)}`, col: '#ffb35c' });
-    refs.push({ v: base * (1 - S.reglas.stop), txt: `si baja aquí (−${Math.round(S.reglas.stop * 100)} %), vende`, col: '#ff4d5e' });
-    refs.push({ v: base * (1 + S.reglas.activa), txt: `si sube aquí (+${Math.round(S.reglas.activa * 100)} %), empieza a asegurar la ganancia`, col: '#36d98a' });
-    marcas.push({ t: pts[0][0], v: pts[0][1], txt: 'compra', ok: null });
-    if (o) marcas.push({ t: o.cerrada, v: o.recibido, txt: `vende ${usd(o.resultado, true)}`, ok: o.resultado >= 0 });
-  }
-  const box = $('chart');
-  if (!pts || pts.length < 2) { box._ck = ''; box.innerHTML = `<div class="empty">Juntando datos…</div>`; return; }
-  const w = box.clientWidth || 600, H = box.clientHeight || 260, pl = 8, pr = 76, pt = 14, pb = 24;
-  const ck = [modo, pts.length, pts.at(-1), w, H].join('|'); if (box._ck === ck) return; box._ck = ck; // sin datos nuevos, no se redibuja
-  const ts = pts.map((x) => x[0]), vs = pts.map((x) => x[1]);
-  const all = [...vs, ...refs.map((r) => r.v)];
-  let lo = Math.min(...all), hi = Math.max(...all); const m = (hi - lo) * 0.1 || hi * 0.02 || 1; lo -= m; hi += m;
-  const t0 = ts[0], t1 = Math.max(ts.at(-1), t0 + 1);
-  const X = (t) => pl + ((t - t0) / (t1 - t0)) * (w - pl - pr), Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
-  const last = vs.at(-1), up = last >= base, col = up ? '#36d98a' : '#ff4d5e';
-  const line = pts.map(([t, v], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
-  let s = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
-  for (const r of refs) { const y = Y(r.v); s += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="${r.col}" stroke-dasharray="4 5" opacity=".55"/><text x="${modo === 'saldo' ? w - pr - 4 : pl + 66}" y="${y - 6}" font-size="11" fill="${r.col}" opacity=".9" text-anchor="${modo === 'saldo' ? 'end' : 'start'}">${esc(r.txt)}</text>`; }
-  s += `<path d="${line} L${X(ts.at(-1))} ${H - pb} L${X(t0)} ${H - pb} Z" fill="url(#ar)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  if (modo === 'saldo') {
-    const best = marcas.reduce((a, k) => (k.r > (a?.r ?? 0) ? k : a), null), worst = marcas.reduce((a, k) => (k.r < (a?.r ?? 0) ? k : a), null);
-    for (const k of marcas) s += `<circle cx="${X(k.t)}" cy="${Y(k.v)}" r="${Math.min(6, 3 + Math.abs(k.r) / 15).toFixed(1)}" fill="${k.ok ? '#36d98a' : '#ff4d5e'}" stroke="#0f0d0b" stroke-width="2"/>`;
-    const etq = (k, arriba) => { if (!k) return; const txt = `${k.n.toUpperCase()} ${k.txt}`, tw2 = txt.length * 6.4 + 14, x = X(k.t), y = Y(k.v), lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2 - 4), ly = arriba ? Math.max(2, y - 34) : Math.min(H - pb - 20, y + 14);
-      s += `<line x1="${x}" x2="${lx}" y1="${y + (arriba ? -7 : 7)}" y2="${arriba ? ly + 18 : ly}" stroke="${k.ok ? '#36d98a' : '#ff4d5e'}" opacity=".6"/><rect x="${lx - tw2 / 2}" y="${ly}" width="${tw2}" height="18" rx="5" fill="#16120e" stroke="${k.ok ? '#36d98a' : '#ff4d5e'}"/><text x="${lx}" y="${ly + 12.5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${k.ok ? '#36d98a' : '#ff6b79'}">${esc(txt)}</text>`; };
-    etq(best, true); etq(worst, false);
-  } else for (const k of marcas) { const x = X(k.t), y = Y(k.v), c = k.ok == null ? '#ff8a1f' : k.ok ? '#36d98a' : '#ff4d5e', tw2 = k.txt.length * 6.6 + 12, lx = Math.min(Math.max(x, tw2 / 2 + pl), w - pr - tw2 / 2);
-    s += `<circle cx="${x}" cy="${y}" r="5" fill="${c}" stroke="#0f0d0b" stroke-width="2"/><rect x="${lx - tw2 / 2}" y="${y - 30}" width="${tw2}" height="18" rx="5" fill="${c}"/><text x="${lx}" y="${y - 17.5}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${k.ok == null ? '#1a0d00' : k.ok ? '#032313' : '#fff'}">${esc(k.txt)}</text>`; }
-  s += `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="#fff"/>` + (p || modo === 'saldo' ? `<circle cx="${X(ts.at(-1))}" cy="${Y(last)}" r="4" fill="none" stroke="#fff"><animate attributeName="r" values="4;11" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.6s" repeatCount="indefinite"/></circle>` : '');
-  s += `<rect x="${w - pr + 6}" y="${Y(last) - 11}" width="${pr - 8}" height="22" rx="6" fill="${col}"/><text x="${w - pr / 2 + 2}" y="${Y(last) + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${up ? '#032313' : '#fff'}">${nf(last)} $</text>`;
-  const fT = t1 - t0 < 15 * 60000 ? hms : hm;
-  s += [0, .25, .5, .75, 1].map((f, j) => `<text x="${X(t0 + f * (t1 - t0))}" y="${H - 6}" font-size="10.5" fill="#6f655a" text-anchor="${j === 0 ? 'start' : j === 4 ? 'end' : 'middle'}">${fT(t0 + f * (t1 - t0))}</text>`).join('');
-  s += `<g id="hv" opacity="0"><line id="hvl" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)"/><circle id="hvc" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.5"/><circle id="hvm" r="9" fill="none" stroke="#fff" stroke-width="1.5" opacity="0"/></g><rect x="${pl}" y="0" width="${w - pl - pr}" height="${H}" fill="transparent" id="hz"/>`;
-  box.innerHTML = `<svg viewBox="0 0 ${w} ${H}">${s}</svg><div class="tip" id="tip"></div>`;
-  // Pasar el ratón: hora y valor en ese momento
-  const hz = $('hz'), tip = $('tip');
-  const ver = (mx) => {
-    const cerca = modo === 'saldo' ? marcas.filter((k) => Math.abs(X(k.t) - mx) < 10).sort((a, b) => Math.abs(X(a.t) - mx) - Math.abs(X(b.t) - mx))[0] : null; box._cerca = cerca;
-    const t = cerca ? cerca.t : t0 + ((mx - pl) / (w - pl - pr)) * (t1 - t0); let i = 0; for (let k = 1; k < ts.length; k++) if (Math.abs(ts[k] - t) < Math.abs(ts[i] - t)) i = k;
-    const x = X(ts[i]), y = Y(vs[i]); $('hvl').setAttribute('x1', x); $('hvl').setAttribute('x2', x); $('hvc').setAttribute('cx', x); $('hvc').setAttribute('cy', y); $('hv').setAttribute('opacity', 1);
-    $('hvm').setAttribute('opacity', cerca ? 1 : 0); if (cerca) { $('hvm').setAttribute('cx', X(cerca.t)); $('hvm').setAttribute('cy', Y(cerca.v)); }
-    tip.innerHTML = cerca ? `${av(cerca.n)} <b>${esc(cerca.n.toUpperCase())}</b> vendida a las ${hms(cerca.tc)} · <span class="${cerca.ok ? 'up' : 'dn'}">${cerca.txt}</span><br><span style="color:#8a7d6f">saldo ${nf(cerca.v)} $ · clic para verla</span>` : `<b>${nf(vs[i])} $</b> · ${hms(ts[i])}${modo !== 'saldo' ? ` · <span class="${vs[i] >= base ? 'up' : 'dn'}">${pct(vs[i] / base - 1)}</span>` : ''}`; tip.style.opacity = 1;
-    tip.style.left = Math.min(Math.max(x, 70), w - 70) + 'px'; tip.style.top = Math.max(0, y - 44) + 'px';
-  };
-  hz.onmousemove = (ev) => { const r = hz.ownerSVGElement.getBoundingClientRect(); box._mx = ((ev.clientX - r.left) / r.width) * w; ver(box._mx); };
-  hz.onclick = () => { if (box._cerca) { sel = box._cerca.k; grafico(window.__S); } };
-  hz.onmouseleave = () => { box._mx = null; $('hv').setAttribute('opacity', 0); tip.style.opacity = 0; };
-  if (box._mx != null) ver(box._mx);
+  pon($('chm'), `desde el ${dm(S.inicio)} a las ${hm(S.inicio)} · pulsa un punto o una barra para ver la moneda`);
+  pintaSaldo();
+  // Todas las operaciones
+  $('opn').textContent = ops.length + A.length + ' en total';
+  $('ord').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.o === orden));
+  const fila = (x) => { const g = x.resultado >= 0, c = g ? 'up' : 'dn'; return `<button class="fo${x.cerrada ? '' : ' viva'}" data-k="${esc(opKey(x))}">${av(x.nombre)}<span class="a"><b>$${esc(x.nombre.toUpperCase())}</b><span>${x.cerrada ? `${dm(x.cerrada)}, ${hm(x.cerrada)} · ${dura(x.cerrada - x.abierta)} · ${esc(x.motivo)}` : `comprada ahora, desde las ${hm(x.abierta)}`}</span></span>${raya(x.hist?.length > 60 ? x.hist.filter((_, i, a) => i % Math.ceil(a.length / 60) === 0 || i === a.length - 1) : x.hist, g ? '#36d98a' : '#ff4d5e')}<span class="d"><b class="${c}">${usd(x.resultado, true)}</b><span class="${c}">${pct(x.resultado / x.invertido)}</span></span></button>`; };
+  const lis = orden === 'ult' ? ops : [...ops].sort((a, b) => (orden === 'mej' ? b.resultado - a.resultado : a.resultado - b.resultado));
+  pon($('ops'), ops.length + A.length ? vivas().map(fila).join('') + lis.map(fila).join('') : '<div class="empty">Aquí saldrá cada operación. Púlsala para ver el gráfico de la moneda.</div>');
 }
+$('ops').onclick = (ev) => { const b = ev.target.closest('.fo'); if (b) abrirOp(b.dataset.k); };
+$('ord').onclick = (ev) => { const o = ev.target.dataset.o; if (o) { orden = o; $('ops').scrollTop = 0; grafico(window.__S); } };
+$('log').onclick = (ev) => { const b = ev.target.closest('.clic'); if (b) abrirOp(b.dataset.op); };
 
 // ---------- Registro tipo terminal ----------
 const logVisto = new Set();
@@ -559,15 +581,15 @@ function registro(S) {
   }
   const ops = [...L.cerradas, ...(S.abiertas || []).map((x) => ({ ...x, abierta: x.t, viva: true }))];
   for (const o of ops) {
-    ev.push({ k: 'b' + o.id + o.abierta, t: o.abierta, tag: ['buy', 'COMPRA'], n: o.nombre, rt: ['or', usd(o.invertido)], why: `los 8 agentes en verde · consenso ${nf(o.consenso ?? 0)}` });
-    if (!o.viva) ev.push({ k: 's' + o.id + o.cerrada, t: o.cerrada, tag: o.resultado >= 0 ? ['sell', 'VENDE'] : ['stop', 'VENDE'], n: o.nombre, rt: [o.resultado >= 0 ? 'up' : 'dn', usd(o.resultado, true)], why: o.motivo });
+    ev.push({ op: opKey(o), k: 'b' + o.id + o.abierta, t: o.abierta, tag: ['buy', 'COMPRA'], n: o.nombre, rt: ['or', usd(o.invertido)], why: `los 8 agentes en verde · consenso ${nf(o.consenso ?? 0)}` });
+    if (!o.viva) ev.push({ op: opKey(o), k: 's' + o.id + o.cerrada, t: o.cerrada, tag: o.resultado >= 0 ? ['sell', 'VENDE'] : ['stop', 'VENDE'], n: o.nombre, rt: [o.resultado >= 0 ? 'up' : 'dn', usd(o.resultado, true)], why: o.motivo });
   }
   ev.sort((a, b) => b.t - a.t);
   const box = $('log');
   $('lnn').textContent = 'tail -f rueda.log';
   if (!ev.length) { box.innerHTML = '<div class="empty">Esperando la primera revisión…</div>'; return; }
   const first = !box.querySelector('.ln');
-  const html = (x, nueva) => `<div class="ln${nueva ? ' new' : ''}"><div class="r1"><span class="t">${hm(x.t)}</span><span class="pill ${x.tag[0]}">${x.tag[1]}</span><span class="nm">${av(x.n)}$${esc(x.n.toUpperCase())}</span><span class="rt ${x.rt[0]}">${esc(x.rt[1])}</span></div><div class="why">└ ${esc(x.why)}</div></div>`;
+  const html = (x, nueva) => `<div class="ln${nueva ? ' new' : ''}${x.op ? ' clic' : ''}"${x.op ? ` data-op="${esc(x.op)}" title="Ver su gráfico"` : ''}><div class="r1"><span class="t">${hm(x.t)}</span><span class="pill ${x.tag[0]}">${x.tag[1]}</span><span class="nm">${av(x.n)}$${esc(x.n.toUpperCase())}</span><span class="rt ${x.rt[0]}">${esc(x.rt[1])}</span></div><div class="why">└ ${esc(x.why)}</div></div>`;
   if (first) box.innerHTML = ev.slice(0, 40).map((x) => html(x, false)).join('');
   else for (const x of ev.filter((x) => !logVisto.has(x.k)).reverse()) box.insertAdjacentHTML('afterbegin', html(x, true));
   for (const x of ev) logVisto.add(x.k);
@@ -582,7 +604,7 @@ async function cargar() {
   catch { $('dot').className = 'dot err'; return; }
   if (!L || S.reinicio) { L = { curva: S.curva, cerradas: S.cerradas }; $('log').innerHTML = ''; logVisto.clear(); }
   else {
-    L.curva.push(...S.curva); if (L.curva.length > 20000) L.curva.splice(0, L.curva.length - 20000);
+    L.curva.push(...S.curva); if (L.curva.length > 30000) L.curva = L.curva.filter((_, i, a) => i % 2 === 0 || i === a.length - 1); // aclara lo viejo, sin borrarlo
     const ks = new Set(L.cerradas.map((x) => x.id + x.cerrada)); L.cerradas.unshift(...S.cerradas.filter((x) => !ks.has(x.id + x.cerrada)));
   }
   const primera = !window.__S; window.__S = S;
