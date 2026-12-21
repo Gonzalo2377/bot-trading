@@ -11,7 +11,7 @@
 #   nube   en GitHub (.github/workflows/mt5.yml): entra con MT5_LOGIN, MT5_PASSWORD y MT5_SERVER (secretos que pone
 #          el dueño de la cuenta), hace el día y se apaga.
 #   prueba solo se conecta y cuenta lo que ve: no opera.
-import json, os, sys, time, threading, datetime as dt
+import json, os, re, sys, time, threading, urllib.request, datetime as dt
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 import MetaTrader5 as mt5
@@ -36,9 +36,19 @@ ARRANQUE = time.time()
 LIMITE = None     # en la nube: hora del servidor a la que hay que acabar (GitHub corta a las 6 h)
 
 def hora(): return time.strftime('%H:%M:%S')
-def decir(txt):
+def decir(txt, movil=None):
     print(f'{hora()} {txt}', flush=True)
     E['mensajes'].insert(0, {'t': time.time(), 'texto': txt}); del E['mensajes'][200:]
+    if movil if movil is not None else MODO == 'nube': avisar(txt)
+
+def avisar(txt, titulo='MetaTrader demo · primera vela'):
+    """Aviso al móvil con ntfy (el mismo canal que el bot de los 1000 €: secreto AVISOS_TEMA). Si falla, sigue."""
+    tema = (os.environ.get('AVISOS_TEMA') or '').strip()
+    if not re.fullmatch(r'[A-Za-z0-9_-]{6,64}', tema): return
+    try:
+        req = urllib.request.Request('https://ntfy.sh', data=json.dumps({'topic': tema, 'title': titulo, 'message': txt, 'priority': 4}).encode('utf8'), headers={'Content-Type': 'application/json'})
+        urllib.request.urlopen(req, timeout=15).read()
+    except Exception as x: print(f'{hora()} El aviso al móvil no ha salido: {x}', flush=True)
 
 def leer():
     for f in (FILE, FILE + '.copia'):
@@ -272,6 +282,8 @@ def prueba():
         lineas.append(f'{e["simbolo"]}: {"se puede operar" if s and s.trade_mode == mt5.SYMBOL_TRADE_MODE_FULL else "NO se puede operar"} · precio {tk.bid if tk else "?"}')
     for l in lineas: print(l, flush=True)
     resumen_github(['### Prueba de conexión (no opera)'] + ['- ' + l for l in lineas])
+    if os.environ.get('AVISOS_TEMA'): avisar('Prueba de conexión: MetaTrader entra bien en la demo desde GitHub. Así te llegarán los avisos de cada operación.'); print('Aviso de prueba enviado al móvil', flush=True)
+    else: print('Sin avisos al móvil: falta el secreto AVISOS_TEMA', flush=True)
     mt5.shutdown()
 
 def nube():
@@ -302,6 +314,9 @@ def nube():
     lineas = ['### Primera vela de Nueva York (demo)'] + [f'- {e["nombre"]}: {E["dias"].get(str(hoy), {}).get(e["id"], {}).get("fase")} · resultado {E["dias"].get(str(hoy), {}).get(e["id"], {}).get("resultado", 0):+.2f} €' for e in ESTRATEGIAS]
     lineas += ['', '#### Lo que ha pasado'] + ['- ' + x['texto'] for x in reversed(E['mensajes'])]
     resumen_github(lineas)
+    D = E['dias'].get(str(hoy), {})
+    avisar('\n'.join(f'{e["nombre"]}: ' + (f'{D.get(e["id"], {}).get("resultado", 0):+.2f} €' if D.get(e['id'], {}).get('fase') == 'hecho' else D.get(e['id'], {}).get('fase', '?')) for e in ESTRATEGIAS)
+           + f'\nCuenta: {mt5.account_info().equity:.2f} €', 'MetaTrader demo · resumen del día')
     mt5.shutdown()
 
 class Web(BaseHTTPRequestHandler):
