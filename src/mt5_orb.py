@@ -89,8 +89,19 @@ def desfase():
         if t and t.time:
             d = (t.time - time.time()) / 3600
             if abs(d - round(d)) * 3600 < 90: _desfase = round(d); E['desfase'] = _desfase; break
-    if _desfase is None: return E.get('desfase')
+    if _desfase is None: return E.get('desfase') if E.get('desfase') is not None else desfase_fijo()
     return _desfase
+
+def desfase_fijo():
+    """Sin precios recientes: el servidor de MetaQuotes va 7 horas por delante de Nueva York (también con el cambio de hora)."""
+    return round(dt.datetime.now(NY).utcoffset().total_seconds() / 3600) + 7
+
+def esperar_precios(seg=180):
+    """Recién abierto MetaTrader, los precios tardan un poco en llegar: espera a tenerlos."""
+    for i in range(seg // 5):
+        if all((t := mt5.symbol_info_tick(e['simbolo'])) and t.bid > 0 for e in ESTRATEGIAS): return True
+        time.sleep(5)
+    return False
 
 def apertura_hoy():
     """Hora de la apertura de Nueva York (9:30) de hoy, en el reloj del servidor de MetaTrader."""
@@ -248,8 +259,10 @@ def prueba():
     """Solo mira: se conecta, comprueba el seguro y cuenta qué haría hoy. No pone ninguna orden."""
     ok = conectar(); print('Conecta con MetaTrader:', ok, mt5.last_error(), flush=True)
     if not ok: sys.exit(1)
+    precios = esperar_precios()
     a, t = mt5.account_info(), mt5.terminal_info()
-    lineas = [f'Servidor: {a.server} · demo: {a.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO} · saldo: {a.balance:.2f} {a.currency}',
+    lineas = [f'Precios recibidos: {precios} · hora del servidor: UTC{desfase():+d} (la regla fija dice UTC{desfase_fijo():+d})',
+              f'Servidor: {a.server} · demo: {a.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO} · saldo: {a.balance:.2f} {a.currency}',
               f'Trading algorítmico encendido: {t.trade_allowed} · la cuenta deja operar a programas: {a.trade_allowed and a.trade_expert}',
               f'Seguro: {puede_operar() or "todo en orden, podría operar"}']
     hoy, t0 = apertura_hoy()
@@ -269,6 +282,7 @@ def nube():
         if conectar(): break
         decir(f'No consigo entrar en MetaTrader ({mt5.last_error()}). Reintento en 20 s.'); time.sleep(20)
     else: sys.exit(1)
+    if not esperar_precios(): decir('Los precios aún no llegan: calculo la hora del servidor con la regla fija.')
     m = puede_operar()
     if m: decir('No opero: ' + m); resumen_github(['No opera: ' + m]); sys.exit(1)
     hoy, t0 = apertura_hoy()
