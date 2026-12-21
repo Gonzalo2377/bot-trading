@@ -1,11 +1,14 @@
 # Primera vela de Nueva York en MetaTrader 5, SOLO CUENTA DEMO (src/mt5_orb.py en modo nube).
 # Cada día de bolsa: instala MetaTrader en un ordenador Windows de GitHub, entra en la demo con los secretos
 # MT5_LOGIN, MT5_PASSWORD y MT5_SERVER (los pone el dueño de la cuenta en Settings -> Secrets and variables -> Actions),
-# pone las órdenes de la vela de las 15:30 (hora de España), vigila y cierra a las 21:10. El PC de casa puede estar apagado.
+# pone las órdenes de la vela de las 15:30 (hora de España) y vigila. GitHub corta cada trabajo a las 6 horas, así que hay
+# dos turnos: el de la vela (hasta las ~20:40) y el de cierre, que el primero lanza al acabar si queda algo abierto y que
+# cierra a las 21:55 (justo antes de que cierre la bolsa). Entre turno y turno el stop y el objetivo siguen puestos
+# en MetaTrader. El PC de casa puede estar apagado.
 # Lo lanza el despertador (cadena.yml) entre 45 y 12 minutos antes de la apertura; el horario de abajo es solo por si acaso.
 # El bot se niega a operar si la cuenta no es demo.
 name: MetaTrader primera vela (demo)
-run-name: ${{ inputs.prueba && 'Prueba de conexión MetaTrader' || 'MetaTrader primera vela' }}
+run-name: ${{ inputs.prueba && 'Prueba de conexión MetaTrader' || inputs.cierre && 'MetaTrader cierre de las 21:55' || 'MetaTrader primera vela' }}
 
 on:
   workflow_dispatch:
@@ -14,11 +17,15 @@ on:
         description: 'Solo probar la conexión (no opera)'
         type: boolean
         default: true
+      cierre:
+        description: 'Turno de cierre de las 21:55 (lo lanza el turno de la vela)'
+        type: boolean
+        default: false
   schedule:
     - cron: '55 12,13 * * 1-5'  # 35 min antes de la apertura (uno vale en invierno y el otro en verano)
 
 concurrency:
-  group: mt5
+  group: mt5-${{ inputs.cierre && 'cierre' || 'vela' }}
   cancel-in-progress: false
 
 jobs:
@@ -27,8 +34,10 @@ jobs:
     timeout-minutes: 358
     permissions:
       contents: read
+      actions: write   # para lanzar el turno de cierre
     env:
       PRUEBA: ${{ inputs.prueba && 'si' || 'no' }}
+      CIERRE: ${{ !inputs.prueba && inputs.cierre && 'si' || 'no' }}
       DESDE: '2026-12-21'   # el primer día que opera en la nube (antes operaba el bot del PC: así no operan los dos)
     steps:
       - name: ¿Toca hoy y a esta hora?
@@ -39,7 +48,8 @@ jobs:
           $falta = ($ny.Date.AddHours(9.5) - $ny).TotalMinutes
           $finde = $ny.DayOfWeek -in 'Saturday', 'Sunday'
           $empezado = $ny.Date -ge [datetime]::ParseExact($env:DESDE, 'yyyy-MM-dd', $null)
-          $toca = $env:PRUEBA -eq 'si' -or ($empezado -and -not $finde -and $falta -le 75 -and $falta -ge -12)
+          if ($env:CIERRE -eq 'si') { $toca = $empezado -and -not $finde -and $falta -le -150 -and $falta -ge -380 }  # turno de cierre: de 12:00 a 15:50 en Nueva York
+          else { $toca = $env:PRUEBA -eq 'si' -or ($empezado -and -not $finde -and $falta -le 75 -and $falta -ge -12) }
           "En Nueva York son las $($ny.ToString('HH:mm')) ($($ny.DayOfWeek)); faltan $([int]$falta) min para la apertura. ¿Toca? $toca"
           "toca=$($toca.ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
@@ -88,12 +98,19 @@ jobs:
           "MetaTrader abierto"
 
       - name: Primera vela de Nueva York
+        id: bot
         if: steps.toca.outputs.toca == 'true'
         env:
           MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
           MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
           MT5_SERVER: ${{ secrets.MT5_SERVER }}
-          MT5_MODO: ${{ inputs.prueba && 'prueba' || 'nube' }}
+          MT5_MODO: ${{ inputs.prueba && 'prueba' || inputs.cierre && 'cierre' || 'nube' }}
           AVISOS_TEMA: ${{ secrets.AVISOS_TEMA }}   # avisos al móvil con ntfy, el mismo canal que el bot de los 1000 €
           PYTHONIOENCODING: utf-8
         run: python -u src/mt5_orb.py
+
+      - name: Pasar el relevo al turno de cierre
+        if: steps.toca.outputs.toca == 'true' && steps.bot.outputs.relevo == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mt5.yml --repo ${{ github.repository }} --ref main -f prueba=false -f cierre=true
