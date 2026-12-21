@@ -7,3 +7,4 @@ research_notes/
 .claude/
 node_modules/
 *.tmp
+.venv_mt5/

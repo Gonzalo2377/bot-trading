@@ -1,0 +1,98 @@
+# Primera vela de Nueva York en MetaTrader 5, SOLO CUENTA DEMO (src/mt5_orb.py en modo nube).
+# Cada día de bolsa: instala MetaTrader en un ordenador Windows de GitHub, entra en la demo con los secretos
+# MT5_LOGIN, MT5_PASSWORD y MT5_SERVER (los pone el dueño de la cuenta en Settings -> Secrets and variables -> Actions),
+# pone las órdenes de la vela de las 15:30 (hora de España), vigila y cierra a las 21:10. El PC de casa puede estar apagado.
+# Lo lanza el despertador (cadena.yml) entre 45 y 12 minutos antes de la apertura; el horario de abajo es solo por si acaso.
+# El bot se niega a operar si la cuenta no es demo.
+name: MetaTrader primera vela (demo)
+run-name: ${{ inputs.prueba && 'Prueba de conexión MetaTrader' || 'MetaTrader primera vela' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: 'Solo probar la conexión (no opera)'
+        type: boolean
+        default: true
+  schedule:
+    - cron: '55 12,13 * * 1-5'  # 35 min antes de la apertura (uno vale en invierno y el otro en verano)
+
+concurrency:
+  group: mt5
+  cancel-in-progress: false
+
+jobs:
+  vela:
+    runs-on: windows-latest
+    timeout-minutes: 358
+    permissions:
+      contents: read
+    env:
+      PRUEBA: ${{ inputs.prueba && 'si' || 'no' }}
+      DESDE: '2026-12-22'   # el primer día que opera en la nube (antes operaba el bot del PC: así no operan los dos)
+    steps:
+      - name: ¿Toca hoy y a esta hora?
+        id: toca
+        shell: pwsh
+        run: |
+          $ny = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
+          $falta = ($ny.Date.AddHours(9.5) - $ny).TotalMinutes
+          $finde = $ny.DayOfWeek -in 'Saturday', 'Sunday'
+          $empezado = $ny.Date -ge [datetime]::ParseExact($env:DESDE, 'yyyy-MM-dd', $null)
+          $toca = $env:PRUEBA -eq 'si' -or ($empezado -and -not $finde -and $falta -le 75 -and $falta -ge -12)
+          "En Nueva York son las $($ny.ToString('HH:mm')) ($($ny.DayOfWeek)); faltan $([int]$falta) min para la apertura. ¿Toca? $toca"
+          "toca=$($toca.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v7
+        if: steps.toca.outputs.toca == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.toca.outputs.toca == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Instalar la conexión de Python
+        if: steps.toca.outputs.toca == 'true'
+        run: pip install MetaTrader5 tzdata
+
+      - name: Instalar MetaTrader 5
+        if: steps.toca.outputs.toca == 'true'
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\mt5setup.exe"
+          Invoke-WebRequest -Uri 'https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe' -OutFile $setup
+          Start-Process $setup -ArgumentList '/auto' -Wait
+          $ruta = 'C:\Program Files\MetaTrader 5\terminal64.exe'
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $ruta); $i++) { Start-Sleep 5 }
+          if (-not (Test-Path $ruta)) { Get-ChildItem 'C:\Program Files' | Out-String; throw 'MetaTrader no se ha instalado' }
+          Start-Sleep 10
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+          "MT5_RUTA=$ruta" >> $env:GITHUB_ENV
+          "MetaTrader instalado en $ruta"
+
+      - name: Abrir MetaTrader con la cuenta demo y el trading algorítmico encendido
+        if: steps.toca.outputs.toca == 'true'
+        shell: pwsh
+        env:
+          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+        run: |
+          if (-not $env:MT5_LOGIN -or -not $env:MT5_PASSWORD) { throw 'Faltan los secretos MT5_LOGIN y MT5_PASSWORD (Settings -> Secrets and variables -> Actions)' }
+          $ini = "$env:RUNNER_TEMP\mt5.ini"
+          $servidor = if ($env:MT5_SERVER) { $env:MT5_SERVER } else { 'MetaQuotes-Demo' }
+          @("[Common]", "Login=$env:MT5_LOGIN", "Password=$env:MT5_PASSWORD", "Server=$servidor", "[Experts]", "AllowLiveTrading=1", "AllowDllImport=0", "Enabled=1", "Account=0", "Profile=0") | Set-Content -Path $ini -Encoding utf8
+          Start-Process $env:MT5_RUTA -ArgumentList "/config:`"$ini`""
+          Start-Sleep 45
+          Remove-Item $ini
+          "MetaTrader abierto"
+
+      - name: Primera vela de Nueva York
+        if: steps.toca.outputs.toca == 'true'
+        env:
+          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+          MT5_MODO: ${{ inputs.prueba && 'prueba' || 'nube' }}
+          PYTHONIOENCODING: utf-8
+        run: python -u src/mt5_orb.py

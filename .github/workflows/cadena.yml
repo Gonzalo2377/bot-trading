@@ -61,6 +61,16 @@ jobs:
           hace=$(( ( $(date -u +%s) - $(date -u -d "$ultima" +%s) ) / 60 ))
           echo "Última pasada: hace $hace minutos"
           if [ "$hace" -ge 8 ]; then gh workflow run bot.yml --ref main; fi
+          # MetaTrader (mt5.yml, primera vela de Nueva York, solo demo): lanzarlo una vez al día
+          # entre 45 y 12 minutos antes de la apertura de Nueva York (9:30 allí, 15:30 en España)
+          dia=$(TZ=America/New_York date +%u)
+          apertura=$(TZ=America/New_York date -d "$(TZ=America/New_York date +%F) 09:30" +%s)
+          falta=$(( ( apertura - $(date -u +%s) ) / 60 ))
+          echo "Faltan $falta minutos para la apertura de Nueva York (día $dia)"
+          if [ "$dia" -le 5 ] && [ "$falta" -le 45 ] && [ "$falta" -ge 12 ]; then
+            hoy=$(gh run list --workflow mt5.yml --limit 10 --json createdAt,displayTitle --jq "[.[] | select(.displayTitle == \"MetaTrader primera vela\" and (.createdAt | fromdateiso8601) > (now - 3000))] | length" || echo 1)
+            if [ "$hoy" = 0 ]; then gh workflow run mt5.yml --ref main -f prueba=false || echo "No he podido lanzar MetaTrader"; fi
+          fi
           if [ "$min" -lt 15 ]; then
             echo "El entorno 'espera' no tiene el Wait timer de 25 minutos: la cadena se para para no ir en bucle."
             exit 0
