@@ -167,10 +167,17 @@ def resultado_dia(e, t0):
     return sum(d.profit + d.commission + d.swap + d.fee for d in ds if d.magic == e['magia'] and d.symbol == e['simbolo'])
 
 # ---------- Lo que hace cada estrategia en cada vuelta ----------
+def reloj(e, ahora_srv):
+    """La hora de los precios de este mercado. En la demo, las acciones de EE. UU. llegan con 15 min de retraso:
+    todo (la vela, las órdenes, los cierres) va con esos precios, así que el bot sigue su reloj y no el de la pared."""
+    tk = mt5.symbol_info_tick(e['simbolo'])
+    if tk and tk.time and tk.time > ahora_srv - 3 * 3600: return min(ahora_srv, int(tk.time))
+    return ahora_srv  # sin precios recientes (festivo, fin de semana): el de la pared
+
 def paso(e, hoy, t0, ahora_srv):
+    pared, ahora_srv = ahora_srv, reloj(e, ahora_srv)
     clave = str(hoy); D = E['dias'].setdefault(clave, {}); S = D.setdefault(e['id'], {'fase': 'esperando'})
     fin = t0 + CIERRE_MIN * 60  # 15:10 de Nueva York
-    if LIMITE: fin = min(fin, LIMITE)
     s = mt5.symbol_info(e['simbolo'])
     if S['fase'] == 'esperando':
         if ahora_srv < t0 + 300: return
@@ -181,11 +188,11 @@ def paso(e, hoy, t0, ahora_srv):
             S['fase'] = 'puesta' if ords else 'dentro'; S['pendientes'] = len(ords) + (1 if pos or hubo else 0)
             decir(f'[{e["nombre"]}] Ya había {"una operación abierta" if pos else "órdenes puestas"} de hoy: sigo con ellas.'); return
         if hubo: S['fase'] = 'hecho'; S['resultado'] = resultado_dia(e, t0); decir(f'[{e["nombre"]}] La operación de hoy ya está hecha y cerrada.'); return
-        if ahora_srv > t0 + 300 + TARDE_MIN * 60: S['fase'] = 'tarde'; decir(f'[{e["nombre"]}] He llegado tarde a la vela de las 9:30 de hoy: hoy no opero.'); return
         v = vela(e['simbolo'], t0)
-        if v is None:
-            if ahora_srv > t0 + 300 + 120: S['fase'] = 'sin vela'; decir(f'[{e["nombre"]}] No hay vela de las 9:30 (¿festivo en EE. UU.?): hoy no opero.')
+        if v is None:  # puede venir con retraso: se espera hasta 40 min
+            if pared > t0 + 300 + 40 * 60: S['fase'] = 'sin vela'; decir(f'[{e["nombre"]}] No hay vela de las 9:30 (¿festivo en EE. UU.?): hoy no opero.')
             return
+        if ahora_srv > t0 + 300 + TARDE_MIN * 60: S['fase'] = 'tarde'; decir(f'[{e["nombre"]}] He llegado tarde a la vela de las 9:30 de hoy: hoy no opero.'); return
         hi, lo = float(v['high']), float(v['low']); rango = hi - lo
         if rango <= 0: S['fase'] = 'sin rango'; return
         tk = mt5.symbol_info_tick(e['simbolo']); dg = s.digits
@@ -218,7 +225,7 @@ def paso(e, hoy, t0, ahora_srv):
             S['fase'] = 'dentro'
             if pos: p = pos[0]; decir(f'[{e["nombre"]}] Ha roto por {"arriba: compro" if p.type == mt5.POSITION_TYPE_BUY else "abajo: vendo"} a {p.price_open}. Cancelo la otra orden.')
             else: decir(f'[{e["nombre"]}] Una orden ha saltado y ya se ha cerrado. Cancelo la otra.')
-        if ahora_srv >= fin: cerrar_todo(e, 'es la hora de cerrar: 15:10 en Nueva York, 21:10 en España'); S['fase'] = 'cerrando'; return
+        if ahora_srv >= fin or (LIMITE and pared >= LIMITE): cerrar_todo(e, 'es la hora de cerrar: 15:10 en Nueva York, 21:10 en España'); S['fase'] = 'cerrando'; return
         if S['fase'] == 'dentro' and not pos:
             r = resultado_dia(e, t0); S['fase'] = 'hecho'; S['resultado'] = r
             decir(f'[{e["nombre"]}] Operación cerrada (stop u objetivo): {"gana" if r >= 0 else "pierde"} {abs(r):.2f} €.')
@@ -250,7 +257,7 @@ def bucle():
                     for e in ESTRATEGIAS:
                         try: paso(e, hoy, t0, ahora_srv)
                         except Exception as x: decir(f'[{e["nombre"]}] Error: {x}')
-                    if t0 + 290 <= ahora_srv <= t0 + 420: espera = 2  # justo al cerrar la vela, mira cada 2 s
+                    if t0 + 290 <= ahora_srv <= t0 + 1800: espera = 2  # justo al cerrar la vela (o la que llega con retraso), mira cada 2 s
                     E['apertura'] = t0 - desfase() * 3600
                 a = mt5.account_info(); E['cuenta'] = {'servidor': a.server, 'demo': a.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO, 'saldo': a.balance, 'valor': a.equity, 'moneda': a.currency}
             E['aviso'] = m; E['latido'] = time.time()
@@ -309,8 +316,8 @@ def nube():
             try: paso(e, hoy, t0, ahora_srv)
             except Exception as x: decir(f'[{e["nombre"]}] Error: {x}')
         if all(E['dias'].get(str(hoy), {}).get(e['id'], {}).get('fase') in FINALES for e in ESTRATEGIAS): break
-        if ahora_srv > min(t0 + CIERRE_MIN * 60, LIMITE) + 600: decir('Se acaba el tiempo: me voy.'); break
-        time.sleep(2 if t0 + 290 <= ahora_srv <= t0 + 420 else 10)
+        if ahora_srv > LIMITE + 300: decir('Se acaba el tiempo: me voy.'); break
+        time.sleep(2 if t0 + 290 <= ahora_srv <= t0 + 1800 else 10)
     lineas = ['### Primera vela de Nueva York (demo)'] + [f'- {e["nombre"]}: {E["dias"].get(str(hoy), {}).get(e["id"], {}).get("fase")} · resultado {E["dias"].get(str(hoy), {}).get(e["id"], {}).get("resultado", 0):+.2f} €' for e in ESTRATEGIAS]
     lineas += ['', '#### Lo que ha pasado'] + ['- ' + x['texto'] for x in reversed(E['mensajes'])]
     resumen_github(lineas)
