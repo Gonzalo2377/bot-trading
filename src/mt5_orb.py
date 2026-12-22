@@ -145,8 +145,10 @@ def volumen(e, entrada, stop):
     if v < s.volume_min: return 0, 'el stop es tan grande que ni el lote mínimo cabe en el 1 %'
     return v, nota
 
+ultimo_codigo = 0
 def enviar(req):
-    r = mt5.order_send(req)
+    global ultimo_codigo
+    r = mt5.order_send(req); ultimo_codigo = r.retcode if r else 0
     ok = r is not None and r.retcode in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_PLACED)
     return ok, (r.order if r else 0), (f'{r.retcode} {r.comment}' if r else str(mt5.last_error()))
 
@@ -154,6 +156,49 @@ def mias(e):
     pos = [p for p in (mt5.positions_get(symbol=e['simbolo']) or []) if p.magic == e['magia']]
     ords = [o for o in (mt5.orders_get(symbol=e['simbolo']) or []) if o.magic == e['magia']]
     return pos, ords
+
+def entrar_ya(e, compra, stop):
+    """Entra al precio del momento, con el stop en el otro extremo de la vela. El precio real de entrada puede no ser el que
+    se ve (en la demo TQQQ se ve con 15 min de retraso): al entrar, ajusta el objetivo y la cantidad a ese precio."""
+    s = mt5.symbol_info(e['simbolo']); tk = mt5.symbol_info_tick(e['simbolo']); dg = s.digits
+    signo = 1 if compra else -1; precio = tk.ask if compra else tk.bid
+    if (precio - stop) * signo <= 0: return None, 'el precio ya está al otro lado del stop'
+    vol, nota = volumen(e, precio, stop)
+    if not vol: return None, nota
+    ok, _, err = enviar({'action': mt5.TRADE_ACTION_DEAL, 'symbol': e['simbolo'], 'volume': vol, 'type': mt5.ORDER_TYPE_BUY if compra else mt5.ORDER_TYPE_SELL, 'price': round(precio, dg),
+                         'sl': round(stop, dg), 'tp': round(precio + e['R'] * abs(precio - stop) * signo, dg), 'deviation': 100, 'magic': e['magia'], 'comment': f'ORB {e["id"]} x{e["R"]}',
+                         'type_time': mt5.ORDER_TIME_GTC, 'type_filling': relleno(s)})
+    if not ok: return None, err
+    for _ in range(20):
+        pos, _o = mias(e)
+        if pos: break
+        time.sleep(0.5)
+    else: return f'{"compra" if compra else "venta"} ya, sin confirmar aún el precio (stop {stop:.{dg}f}, {vol:g} lotes{nota})', ''
+    p = pos[0]; entrada = p.price_open; obj = entrada + e['R'] * abs(entrada - stop) * signo
+    if round(obj, dg) != round(p.tp, dg):
+        ok, _, err = enviar({'action': mt5.TRADE_ACTION_SLTP, 'symbol': e['simbolo'], 'position': p.ticket, 'sl': round(stop, dg), 'tp': round(obj, dg), 'magic': e['magia']})
+        if not ok: decir(f'[{e["nombre"]}] No he podido ajustar el objetivo: {err}'); obj = p.tp
+    tope, _n = volumen(e, entrada, stop); sobra = round(int((p.volume - tope) / s.volume_step + 1e-6) * s.volume_step, 6); queda = p.volume
+    if tope and sobra >= s.volume_min:  # ha entrado más lejos del stop de lo que se veía: quita lo que pasa del 1 %
+        tk = mt5.symbol_info_tick(e['simbolo'])
+        ok, _, err = enviar({'action': mt5.TRADE_ACTION_DEAL, 'symbol': e['simbolo'], 'position': p.ticket, 'volume': sobra, 'type': mt5.ORDER_TYPE_SELL if compra else mt5.ORDER_TYPE_BUY,
+                             'price': tk.bid if compra else tk.ask, 'deviation': 100, 'magic': e['magia'], 'comment': 'ORB ajuste', 'type_filling': relleno(s)})
+        if ok: queda = round(p.volume - sobra, 6)
+        else: decir(f'[{e["nombre"]}] No he podido ajustar la cantidad: {err}')
+    return f'{"compra" if compra else "venta"} ya a {entrada:.{dg}f} (stop {stop:.{dg}f}, objetivo {obj:.{dg}f}, {queda:g} lotes{nota})', ''
+
+def orden_rotura(e, req):
+    """Pone una orden de rotura. Devuelve 'puesta', 'ya' (MetaTrader dice que el precio ya ha pasado por ahí) o 'no', y el error."""
+    compra = req['type'] == mt5.ORDER_TYPE_BUY_STOP
+    for i in range(6):
+        ok, _, err = enviar(req)
+        if ok: return 'puesta', ''
+        if ultimo_codigo != mt5.TRADE_RETCODE_INVALID_PRICE: return 'no', err
+        s, tk = mt5.symbol_info(e['simbolo']), mt5.symbol_info_tick(e['simbolo'])
+        falta = req['price'] - tk.ask if compra else tk.bid - req['price']  # lo que se ve que falta para la rotura
+        if falta <= 0 or falta > 2 * s.trade_stops_level * s.point: return 'ya', err  # ha roto (o rompió ya y aquí se ve con retraso)
+        time.sleep(1)  # está pegado al precio de la orden y MetaTrader no la deja tan cerca: prueba otra vez
+    return 'ya', err
 
 def cerrar_todo(e, motivo):
     s = mt5.symbol_info(e['simbolo']); pos, ords = mias(e)
@@ -215,25 +260,33 @@ def paso(e, hoy, t0, ahora_srv):
         if rango <= 0: S['fase'] = 'sin rango'; return
         tk = mt5.symbol_info_tick(e['simbolo']); dg = s.digits
         S.update(hi=hi, lo=lo)
-        lados = []
-        if tk.ask >= hi: lados = [('compra ya', mt5.ORDER_TYPE_BUY, tk.ask, lo)]          # ya ha roto por arriba
-        elif tk.bid <= lo: lados = [('venta ya', mt5.ORDER_TYPE_SELL, tk.bid, hi)]        # ya ha roto por abajo
-        else: lados = [('compra si sube', mt5.ORDER_TYPE_BUY_STOP, hi, lo), ('venta si baja', mt5.ORDER_TYPE_SELL_STOP, lo, hi)]
-        puestas = []
-        for nom, tipo, precio, stop in lados:
-            compra = tipo in (mt5.ORDER_TYPE_BUY, mt5.ORDER_TYPE_BUY_STOP)
-            obj = precio + e['R'] * abs(precio - stop) * (1 if compra else -1)
-            vol, nota = volumen(e, precio, stop)
-            if not vol: decir(f'[{e["nombre"]}] No opero hoy: {nota}.'); S['fase'] = 'sin volumen'; return
-            req = {'action': mt5.TRADE_ACTION_DEAL if tipo in (mt5.ORDER_TYPE_BUY, mt5.ORDER_TYPE_SELL) else mt5.TRADE_ACTION_PENDING, 'symbol': e['simbolo'], 'volume': vol, 'type': tipo,
-                   'price': round(precio, dg), 'sl': round(stop, dg), 'tp': round(obj, dg), 'deviation': 100, 'magic': e['magia'], 'comment': f'ORB {e["id"]} x{e["R"]}',
-                   'type_time': mt5.ORDER_TIME_GTC, 'type_filling': relleno(s) if tipo in (mt5.ORDER_TYPE_BUY, mt5.ORDER_TYPE_SELL) else mt5.ORDER_FILLING_RETURN}
-            ok, ticket, err = enviar(req)
-            if ok: puestas.append(f'{nom} a {precio:.{dg}f} (stop {stop:.{dg}f}, objetivo {obj:.{dg}f}, {vol:g} lotes{nota})')
-            else: decir(f'[{e["nombre"]}] MetaTrader no acepta la orden «{nom}»: {err}')
-        if puestas:
-            S['pendientes'] = sum(1 for _, t, _, _ in lados if t in (mt5.ORDER_TYPE_BUY_STOP, mt5.ORDER_TYPE_SELL_STOP))
-            S['fase'] = 'puesta' if S['pendientes'] else 'dentro'; decir(f'[{e["nombre"]}] Vela de las 9:30: máximo {hi:.{dg}f}, mínimo {lo:.{dg}f}. Pongo: ' + '; '.join(puestas) + '.')
+        puestas, quedan, dentro = [], 0, False
+        if tk.ask >= hi or tk.bid <= lo:  # ya ha roto
+            txt, err = entrar_ya(e, tk.ask >= hi, lo if tk.ask >= hi else hi)
+            if txt: puestas.append(txt); dentro = True
+            else: decir(f'[{e["nombre"]}] No he podido entrar: {err}')
+        else:
+            for compra, precio, stop in ((True, hi, lo), (False, lo, hi)):
+                nom = 'compra si sube' if compra else 'venta si baja'; obj = precio + e['R'] * rango * (1 if compra else -1)
+                vol, nota = volumen(e, precio, stop)
+                if not vol: decir(f'[{e["nombre"]}] No pongo «{nom}»: {nota}.'); continue
+                como, err = orden_rotura(e, {'action': mt5.TRADE_ACTION_PENDING, 'symbol': e['simbolo'], 'volume': vol, 'type': mt5.ORDER_TYPE_BUY_STOP if compra else mt5.ORDER_TYPE_SELL_STOP,
+                    'price': round(precio, dg), 'sl': round(stop, dg), 'tp': round(obj, dg), 'deviation': 100, 'magic': e['magia'], 'comment': f'ORB {e["id"]} x{e["R"]}',
+                    'type_time': mt5.ORDER_TIME_GTC, 'type_filling': mt5.ORDER_FILLING_RETURN})
+                if como == 'puesta': quedan += 1; puestas.append(f'{nom} a {precio:.{dg}f} (stop {stop:.{dg}f}, objetivo {obj:.{dg}f}, {vol:g} lotes{nota})'); continue
+                if como == 'no': decir(f'[{e["nombre"]}] MetaTrader no acepta la orden «{nom}»: {err}'); continue
+                # el precio ya ha pasado por ahí: es la rotura de hoy. Quita la otra orden y entra al precio del momento
+                pos, ords = mias(e)
+                if pos: dentro = True; break  # la otra ha saltado mientras tanto: esa es la operación de hoy
+                txt, err2 = entrar_ya(e, compra, stop)
+                if not txt: decir(f'[{e["nombre"]}] El precio ya ha pasado por {precio:.{dg}f} y no he podido entrar: {err2}'); continue
+                for o in mias(e)[1]: enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
+                decir(f'[{e["nombre"]}] El precio ya había pasado por {precio:.{dg}f}: entro al precio del momento.')
+                puestas = [txt]; quedan = 0; dentro = True; break
+        if puestas or dentro:
+            S['pendientes'] = quedan; S['fase'] = 'dentro' if dentro else 'puesta'
+            for o in (mias(e)[1] if dentro else []): enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
+            decir(f'[{e["nombre"]}] Vela de las 9:30: máximo {hi:.{dg}f}, mínimo {lo:.{dg}f}. ' + ('Dentro: ' if dentro else 'Pongo: ') + ('; '.join(puestas) or 'ha saltado una orden') + '.')
         else: S['fase'] = 'error'
         return
     if S['fase'] in ('puesta', 'dentro'):
@@ -245,6 +298,11 @@ def paso(e, hoy, t0, ahora_srv):
             else: decir(f'[{e["nombre"]}] Una orden ha saltado y ya se ha cerrado. Cancelo la otra.')
         if pared >= fin: cerrar_todo(e, 'es la hora de cerrar: 15:55 en Nueva York, 21:55 en España'); S['fase'] = 'cerrando'; return  # reloj de la pared: con el de los precios retrasados, la bolsa ya estaría cerrada
         if S['fase'] == 'dentro' and not pos:
+            ds = [d for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []) if d.magic == e['magia']]
+            if not any(d.entry != mt5.DEAL_ENTRY_IN for d in ds):  # aún no consta la salida: puede ser que MetaTrader tarde en contarlo
+                S.setdefault('sin_pos', pared)
+                if pared - S['sin_pos'] < 60: return
+                if not ds: S['fase'] = 'sin operación'; decir(f'[{e["nombre"]}] No queda ninguna orden ni operación, y hoy no se ha operado.'); return
             r = resultado_dia(e, t0); S['fase'] = 'hecho'; S['resultado'] = r
             decir(f'[{e["nombre"]}] Operación cerrada (stop u objetivo): {"gana" if r >= 0 else "pierde"} {abs(r):.2f} €.')
         return
