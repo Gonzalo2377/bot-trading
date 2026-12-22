@@ -21,6 +21,10 @@ on:
         description: 'Turno de cierre de las 21:55 (lo lanza el turno de la vela)'
         type: boolean
         default: false
+      relevo:
+        description: 'Hora a la que acabó el turno de la vela (la pone el bot)'
+        type: string
+        default: ''
   schedule:
     - cron: '55 12,13 * * 1-5'  # 35 min antes de la apertura (uno vale en invierno y el otro en verano)
 
@@ -106,6 +110,7 @@ jobs:
           MT5_SERVER: ${{ secrets.MT5_SERVER }}
           MT5_MODO: ${{ inputs.prueba && 'prueba' || inputs.cierre && 'cierre' || 'nube' }}
           AVISOS_TEMA: ${{ secrets.AVISOS_TEMA }}   # avisos al móvil con ntfy, el mismo canal que el bot de los 1000 €
+          MT5_RELEVO: ${{ inputs.relevo }}
           PYTHONIOENCODING: utf-8
         run: python -u src/mt5_orb.py
 
@@ -113,4 +118,15 @@ jobs:
         if: steps.toca.outputs.toca == 'true' && steps.bot.outputs.relevo == 'si'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run mt5.yml --repo ${{ github.repository }} --ref main -f prueba=false -f cierre=true
+        run: gh workflow run mt5.yml --repo ${{ github.repository }} --ref main -f prueba=false -f cierre=true -f relevo=${{ steps.bot.outputs.hora }}
+
+      - name: Avisar al móvil si algo ha fallado
+        if: failure()
+        shell: pwsh
+        env:
+          TEMA: ${{ secrets.AVISOS_TEMA }}
+        run: |
+          if ($env:TEMA) {
+            $m = @{ topic = $env:TEMA.Trim(); title = '⚠️ MetaTrader'; message = 'El bot de MetaTrader ha fallado en GitHub. Si hay algo abierto, sigue con su stop y su objetivo puestos.'; priority = 4 } | ConvertTo-Json
+            Invoke-RestMethod -Uri 'https://ntfy.sh' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($m)) | Out-Null
+          }
