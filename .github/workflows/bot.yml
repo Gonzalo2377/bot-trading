@@ -32,6 +32,8 @@ jobs:
         env:
           AVISOS_TEMA: ${{ secrets.AVISOS_TEMA }}   # opcional: avisos en el móvil con ntfy (ver README)
         run: node src/simulador.js --nube
+      - name: Añadir la web que compara las estrategias de MetaTrader
+        run: cp src/metatrader.html docs/metatrader.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs

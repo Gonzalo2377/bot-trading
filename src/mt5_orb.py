@@ -13,10 +13,16 @@
 #          sigue abierta, la deja con su stop y su objetivo puestos en MetaTrader y pasa el relevo al turno de cierre.
 #   cierre el turno de la tarde en GitHub: sigue la operación que haya y la cierra a las 21:55 si sigue abierta.
 #   prueba solo se conecta y cuenta lo que ve: no opera.
+# Con MT5_BOT=yen hace otra estrategia, en otro turno de GitHub y sin cruzarse nunca con las de arriba:
+#   LA CAJA DE TOKIO en el dólar/yen: mira el máximo y el mínimo de las 2:00 a las 5:00 (hora de España). Si la noche ha estado
+#   más tranquila que la media de los últimos 20 días, pone una compra encima y una venta debajo, hasta las 8:00. Stop en el
+#   otro extremo, sin objetivo, y cierra a las 11:00. (En hora del servidor: caja de 3 a 6, entradas hasta las 9, cierre a las 12.)
+# Los resultados de las tres se publican para la web que las compara (src/mt5_datos.py y src/metatrader.html).
 import atexit, json, os, queue, re, sys, time, threading, urllib.request, datetime as dt
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 import MetaTrader5 as mt5
+import mt5_datos
 for _f in (sys.stdout, sys.stderr):
     try: _f.reconfigure(encoding='utf-8')
     except Exception: pass
@@ -29,6 +35,11 @@ ESTRATEGIAS = [
     {'id': 'oro', 'simbolo': 'XAUUSD', 'R': 1, 'magia': 930101, 'nombre': 'Oro primera vela ×1'},
     {'id': 'tqqq', 'simbolo': 'TQQQ', 'R': 10, 'magia': 930102, 'nombre': 'TQQQ primera vela ×10'},
 ]
+# caja, caduca y cierre, en segundos: lo que dura la caja, cuánto valen las órdenes después, y cuándo cierra contando desde que empieza la caja
+YEN = {'id': 'yen', 'simbolo': 'USDJPY', 'R': None, 'magia': 930103, 'nombre': 'Yen caja de Tokio', 'caja': 3 * 3600, 'caduca': 3 * 3600, 'cierre': 9 * 3600, 'media': 20}
+TODAS = ESTRATEGIAS + [YEN]
+ES_YEN = os.environ.get('MT5_BOT') == 'yen'
+if ES_YEN: ESTRATEGIAS = [YEN]
 RIESGO = 0.01      # 1 % de la cuenta por operación
 MARGEN_MAX = 0.45  # cada estrategia usa como mucho el 45 % del dinero como garantía
 TARDE_MIN = 10     # si arranca más de 10 min después de la vela, ese día no opera (ya habría pasado la rotura)
@@ -38,6 +49,13 @@ ARRANQUE = time.time()
 LIMITE = None     # en la nube: hora del servidor a la que acaba el turno (GitHub corta a las 6 h)
 
 def hora(): return time.strftime('%H:%M:%S')
+def lista(e): return e.get('caja', 300)                # segundos desde t0 hasta que la vela (o la caja) está completa
+def cierre(e): return e.get('cierre', CIERRE_MIN * 60)  # segundos desde t0 hasta la hora de cerrar
+def fin_dia(e, t0): return t0 + max(8 * 3600, cierre(e) + 2 * 3600)
+def que(e): return 'la caja de Tokio' if e.get('caja') else 'la vela de las 9:30'
+def objetivo(e, entrada, stop, signo): return entrada + e['R'] * abs(entrada - stop) * signo if e['R'] else 0.0  # 0 = sin objetivo
+def nota_orden(e): return f'ORB {e["id"]} x{e["R"]}' if e['R'] else f'Caja {e["id"]}'
+def en_espana(srv): return dt.datetime.fromtimestamp(srv - desfase() * 3600, ZoneInfo('Europe/Madrid')).strftime('%H:%M')
 def decir(txt, movil=None):
     """Lo apunta en el registro. Al móvil solo va si se le da movil=(título, texto): entrar, cerrar y problemas, nada más."""
     print(f'{hora()} {txt}', flush=True)
@@ -48,6 +66,7 @@ def problema(txt):
     """Algo va mal: al registro y al móvil. El bucle puede repetir el mismo fallo cada 10 s: al móvil va una sola vez."""
     decir(txt, ('⚠️ MetaTrader', txt))
 
+def de_noche(): return dt.datetime.now(ZoneInfo('Europe/Madrid')).hour < 9  # el yen entra de madrugada: esos avisos llegan sin sonido
 _cola, _hilo, _dichos = queue.Queue(), None, set()
 def avisar(titulo, texto):
     """Aviso al móvil con ntfy (el mismo canal que el bot de los 1000 €: secreto AVISOS_TEMA).
@@ -55,7 +74,7 @@ def avisar(titulo, texto):
     global _hilo
     tema = (os.environ.get('AVISOS_TEMA') or '').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{6,64}', tema) or (titulo, texto) in _dichos: return
-    _dichos.add((titulo, texto)); _cola.put({'topic': tema, 'title': titulo, 'message': texto, 'priority': 4})
+    _dichos.add((titulo, texto)); _cola.put({'topic': tema, 'title': titulo, 'message': texto, 'priority': 2 if de_noche() else 4})
     if _hilo is None: _hilo = threading.Thread(target=_mandar, daemon=True); _hilo.start()
 
 def _mandar():
@@ -90,12 +109,12 @@ def aviso_entrada(e, p):
     compra = p.type == mt5.POSITION_TYPE_BUY; dg = mt5.symbol_info(e['simbolo']).digits
     gana, pierde = (mt5.order_calc_profit(mt5.ORDER_TYPE_BUY if compra else mt5.ORDER_TYPE_SELL, e['simbolo'], p.volume, p.price_open, x) if x else None for x in (p.tp, p.sl))
     return (f'🟢 Compra: {corto(e)}' if compra else f'🔻 Venta en corto: {corto(e)}',
-            '\n'.join(x for x in (f'{"" if compra else "Apuesta a que baja. "}A {num(p.price_open, dg)}', f'🎯 Si sale bien: {euros(gana)}' if gana else '', f'🛡️ Si sale mal: {euros(pierde)}' if pierde else '') if x) + '\nMetaTrader (demo)')
+            '\n'.join(x for x in (f'{"" if compra else "Apuesta a que baja. "}A {num(p.price_open, dg)}', f'🎯 Si sale bien: {euros(gana)}' if gana else '', f'🛡️ Si sale mal: {euros(pierde)}' if pierde else '', '' if e['R'] else 'Sin objetivo: cierra a las 11:00') if x) + '\nMetaTrader (demo)')
 
 @sin_romper
 def aviso_cierre(e, r, t0, por_hora=False):
     """(título, texto) de la operación del día ya cerrada."""
-    ds = [d for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0 - 3600, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []) if d.magic == e['magia'] and d.entry != mt5.DEAL_ENTRY_IN]
+    ds = [d for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0 - 3600, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []) if d.magic == e['magia'] and d.entry != mt5.DEAL_ENTRY_IN]
     motivo = {mt5.DEAL_REASON_SL: 'Saltó el stop', mt5.DEAL_REASON_TP: 'Llegó al objetivo'}.get(ds[-1].reason if ds else None, 'Cerrada por la hora' if por_hora else 'Operación cerrada')
     a = mt5.account_info()
     return f'{"🎉" if r >= 0 else "❌"} {euros(r)} con {corto(e)}', f'{motivo}\n💰 Cuenta demo: {num(a.balance)} €'
@@ -165,13 +184,33 @@ def esperar_precios(seg=180):
 
 def apertura_hoy():
     """Hora de la apertura de Nueva York (9:30) de hoy, en el reloj del servidor de MetaTrader."""
+    if ES_YEN:  # el yen va con el día del servidor: su caja empieza a las 3:00 de allí
+        medianoche = int(time.time() + desfase() * 3600) // 86400 * 86400; hoy = dt.datetime.fromtimestamp(medianoche, dt.UTC).date()
+        return hoy, None if hoy.weekday() >= 5 else medianoche + 3 * 3600
     hoy = dt.datetime.now(NY).date()
     if hoy.weekday() >= 5: return hoy, None
     a = dt.datetime(hoy.year, hoy.month, hoy.day, 9, 30, tzinfo=NY).timestamp()
     d = desfase()
     return hoy, (None if d is None else int(a + d * 3600))
 
-def vela(simbolo, t0):
+def cajas(e, desde, t0):
+    """{principio: (máximo, mínimo)} de la caja de cada día entre 'desde' y hoy; solo las que tienen todos los precios (o casi)."""
+    r = mt5.copy_rates_range(e['simbolo'], mt5.TIMEFRAME_M5, dt.datetime.fromtimestamp(desde, dt.UTC), dt.datetime.fromtimestamp(t0 + lista(e) - 1, dt.UTC))
+    por = {}
+    for x in (r if r is not None else []):
+        t = int(x['time']); k = t - (t - t0) % 86400
+        if t - k < lista(e): por.setdefault(k, []).append(x)
+    return {k: (max(float(x['high']) for x in v), min(float(x['low']) for x in v)) for k, v in por.items() if len(v) >= lista(e) / 300 * 0.9}
+
+def normal(e, t0):
+    """Lo que mide de media la caja de los últimos días (None si MetaTrader aún no ha bajado esos precios)."""
+    v = [hi - lo for k, (hi, lo) in sorted(cajas(e, t0 - 45 * 86400, t0).items()) if k < t0][-e['media']:]
+    return sum(v) / len(v) if len(v) >= e['media'] else None
+
+def vela(e, t0):
+    if e.get('caja'):
+        c = cajas(e, t0, t0).get(t0); return {'high': c[0], 'low': c[1]} if c else None
+    simbolo = e['simbolo']
     r = mt5.copy_rates_range(simbolo, mt5.TIMEFRAME_M5, dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(t0 + 1, dt.UTC))
     r = [x for x in (r if r is not None else []) if int(x['time']) == t0]
     return r[0] if r else None
@@ -214,7 +253,7 @@ def entrar_ya(e, compra, stop):
     vol, nota = volumen(e, precio, stop)
     if not vol: return None, nota
     ok, _, err = enviar({'action': mt5.TRADE_ACTION_DEAL, 'symbol': e['simbolo'], 'volume': vol, 'type': mt5.ORDER_TYPE_BUY if compra else mt5.ORDER_TYPE_SELL, 'price': round(precio, dg),
-                         'sl': round(stop, dg), 'tp': round(precio + e['R'] * abs(precio - stop) * signo, dg), 'deviation': 100, 'magic': e['magia'], 'comment': f'ORB {e["id"]} x{e["R"]}',
+                         'sl': round(stop, dg), 'tp': round(objetivo(e, precio, stop, signo), dg), 'deviation': 100, 'magic': e['magia'], 'comment': nota_orden(e),
                          'type_time': mt5.ORDER_TIME_GTC, 'type_filling': relleno(s)})
     if not ok: return None, err
     for _ in range(20):
@@ -222,7 +261,7 @@ def entrar_ya(e, compra, stop):
         if pos: break
         time.sleep(0.5)
     else: return f'{"compra" if compra else "venta"} ya, sin confirmar aún el precio (stop {stop:.{dg}f}, {vol:g} lotes{nota})', ''
-    p = pos[0]; entrada = p.price_open; obj = entrada + e['R'] * abs(entrada - stop) * signo
+    p = pos[0]; entrada = p.price_open; obj = objetivo(e, entrada, stop, signo)
     if round(obj, dg) != round(p.tp, dg):
         ok, _, err = enviar({'action': mt5.TRADE_ACTION_SLTP, 'symbol': e['simbolo'], 'position': p.ticket, 'sl': round(stop, dg), 'tp': round(obj, dg), 'magic': e['magia']})
         if not ok: problema(f'[{e["nombre"]}] No he podido ajustar el objetivo: {err}'); obj = p.tp
@@ -233,7 +272,7 @@ def entrar_ya(e, compra, stop):
                              'price': tk.bid if compra else tk.ask, 'deviation': 100, 'magic': e['magia'], 'comment': 'ORB ajuste', 'type_filling': relleno(s)})
         if ok: queda = round(p.volume - sobra, 6)
         else: problema(f'[{e["nombre"]}] No he podido ajustar la cantidad: {err}')
-    return f'{"compra" if compra else "venta"} ya a {entrada:.{dg}f} (stop {stop:.{dg}f}, objetivo {obj:.{dg}f}, {queda:g} lotes{nota})', ''
+    return f'{"compra" if compra else "venta"} ya a {entrada:.{dg}f} (stop {stop:.{dg}f}, {f"objetivo {obj:.{dg}f}" if obj else "sin objetivo"}, {queda:g} lotes{nota})', ''
 
 def orden_rotura(e, req):
     """Pone una orden de rotura. Devuelve 'puesta', 'ya' (MetaTrader dice que el precio ya ha pasado por ahí) o 'no', y el error."""
@@ -260,8 +299,9 @@ def cerrar_todo(e, motivo):
 
 def limpiar_viejas(t0):
     """Lo que siga abierto de otro día (si un turno de cierre no llegó a arrancar) se cierra antes de empezar."""
-    for e in ESTRATEGIAS:
+    for e in ESTRATEGIAS if ES_YEN else TODAS:  # por la tarde también repasa el yen, que tenía que haber cerrado a las 11:00
         pos, ords = mias(e)
+        if (pos or ords) and e not in ESTRATEGIAS: mt5.symbol_select(e['simbolo'], True); time.sleep(3)
         for o in ords:
             if o.time_setup < t0 - 3600: enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket}); decir(f'[{e["nombre"]}] Quito una orden que quedó de otro día.')
         viejas = [p for p in pos if p.time < t0 - 3600]
@@ -275,7 +315,7 @@ def limpiar_viejas(t0):
                 else: problema(f'[{e["nombre"]}] No he podido cerrar la operación de otro día: {err}')
 
 def resultado_dia(e, t0):
-    ds = mt5.history_deals_get(dt.datetime.fromtimestamp(t0 - 3600, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []
+    ds = mt5.history_deals_get(dt.datetime.fromtimestamp(t0 - 3600, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []
     return sum(d.profit + d.commission + d.swap + d.fee for d in ds if d.magic == e['magia'] and d.symbol == e['simbolo'])
 
 # ---------- Lo que hace cada estrategia en cada vuelta ----------
@@ -289,25 +329,32 @@ def reloj(e, ahora_srv):
 def paso(e, hoy, t0, ahora_srv):
     pared, ahora_srv = ahora_srv, reloj(e, ahora_srv)
     clave = str(hoy); D = E['dias'].setdefault(clave, {}); S = D.setdefault(e['id'], {'fase': 'esperando'})
-    fin = t0 + CIERRE_MIN * 60  # 15:55 de Nueva York
+    fin = t0 + cierre(e)  # 15:55 de Nueva York (o las 11:00 de España, el yen)
     s = mt5.symbol_info(e['simbolo'])
     if S['fase'] == 'esperando':
-        if ahora_srv < t0 + 300: return
+        if e.get('media') and not S.get('normal') and MODO != 'cierre': S['normal'] = normal(e, t0)
+        if ahora_srv < t0 + lista(e): return
         # ¿Ya había órdenes o una operación de hoy (porque se reinició el bot)? Entonces sigue con ellas, no pone otras
         pos, ords = mias(e)
-        hubo = any(d.magic == e['magia'] for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []))
+        hubo = any(d.magic == e['magia'] for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []))
         if pos or ords:  # si ya saltó una (hay operación o ya hubo una), la orden que quede sobra: se cancelará en la siguiente vuelta
             S['fase'] = 'puesta' if ords else 'dentro'; S['pendientes'] = len(ords) + (1 if pos or hubo else 0)
             decir(f'[{e["nombre"]}] Ya había {"una operación abierta" if pos else "órdenes puestas"} de hoy: sigo con ellas.'); return
         if hubo: S['fase'] = 'hecho'; S['resultado'] = resultado_dia(e, t0); decir(f'[{e["nombre"]}] La operación de hoy ya está hecha y cerrada.'); return
         if MODO == 'cierre': S['fase'] = 'sin operación'; return  # el turno de cierre nunca pone órdenes nuevas
-        v = vela(e['simbolo'], t0)
+        v = vela(e, t0)
         if v is None:  # puede venir con retraso: se espera hasta 40 min
-            if pared > t0 + 300 + 40 * 60: S['fase'] = 'sin vela'; decir(f'[{e["nombre"]}] No hay vela de las 9:30 (¿festivo en EE. UU.?): hoy no opero.')
+            if pared > t0 + lista(e) + 40 * 60: S['fase'] = 'sin vela'; decir(f'[{e["nombre"]}] No hay precios de {que(e)} (¿festivo?): hoy no opero.')
             return
-        if ahora_srv > t0 + 300 + TARDE_MIN * 60: S['fase'] = 'tarde'; problema(f'[{e["nombre"]}] He llegado tarde a la vela de las 9:30 de hoy: hoy no opero.'); return
+        if ahora_srv > t0 + lista(e) + TARDE_MIN * 60: S['fase'] = 'tarde'; problema(f'[{e["nombre"]}] He llegado tarde a {que(e)} de hoy: hoy no opero.'); return
         hi, lo = float(v['high']), float(v['low']); rango = hi - lo
         if rango <= 0: S['fase'] = 'sin rango'; return
+        if e.get('media'):
+            if not S.get('normal'):  # sin saber cuánto se mueve normalmente no se puede decidir: lo intenta 8 minutos
+                if ahora_srv > t0 + lista(e) + 8 * 60: S['fase'] = 'sin datos'; problema(f'[{e["nombre"]}] MetaTrader no me da los precios de los últimos días: hoy no opero.')
+                return
+            if rango >= S['normal']:
+                S['fase'] = 'movida'; decir(f'[{e["nombre"]}] La noche ha estado movida (caja de {rango:.{s.digits}f}, lo normal es {S["normal"]:.{s.digits}f}): hoy no opero.'); return
         tk = mt5.symbol_info_tick(e['simbolo']); dg = s.digits
         S.update(hi=hi, lo=lo)
         puestas, quedan, dentro = [], 0, False
@@ -317,13 +364,14 @@ def paso(e, hoy, t0, ahora_srv):
             else: problema(f'[{e["nombre"]}] No he podido entrar: {err}')
         else:
             for compra, precio, stop in ((True, hi, lo), (False, lo, hi)):
-                nom = 'compra si sube' if compra else 'venta si baja'; obj = precio + e['R'] * rango * (1 if compra else -1)
+                nom = 'compra si sube' if compra else 'venta si baja'; obj = objetivo(e, precio, stop, 1 if compra else -1)
                 vol, nota = volumen(e, precio, stop)
                 if not vol: decir(f'[{e["nombre"]}] No pongo «{nom}»: {nota}.'); continue
                 como, err = orden_rotura(e, {'action': mt5.TRADE_ACTION_PENDING, 'symbol': e['simbolo'], 'volume': vol, 'type': mt5.ORDER_TYPE_BUY_STOP if compra else mt5.ORDER_TYPE_SELL_STOP,
-                    'price': round(precio, dg), 'sl': round(stop, dg), 'tp': round(obj, dg), 'deviation': 100, 'magic': e['magia'], 'comment': f'ORB {e["id"]} x{e["R"]}',
-                    'type_time': mt5.ORDER_TIME_GTC, 'type_filling': mt5.ORDER_FILLING_RETURN})
-                if como == 'puesta': quedan += 1; puestas.append(f'{nom} a {precio:.{dg}f} (stop {stop:.{dg}f}, objetivo {obj:.{dg}f}, {vol:g} lotes{nota})'); continue
+                    'price': round(precio, dg), 'sl': round(stop, dg), 'tp': round(obj, dg), 'deviation': 100, 'magic': e['magia'], 'comment': nota_orden(e), 'type_filling': mt5.ORDER_FILLING_RETURN,
+                    # si el bot se cae, las órdenes con caducidad se borran solas un poco después de su hora
+                    **({'type_time': mt5.ORDER_TIME_SPECIFIED, 'expiration': int(t0 + lista(e) + e['caduca'] + 600)} if e.get('caduca') and s.expiration_mode & 4 else {'type_time': mt5.ORDER_TIME_GTC})})
+                if como == 'puesta': quedan += 1; puestas.append(f'{nom} a {precio:.{dg}f} (stop {stop:.{dg}f}, {f"objetivo {obj:.{dg}f}" if obj else "sin objetivo"}, {vol:g} lotes{nota})'); continue
                 if como == 'no': problema(f'[{e["nombre"]}] MetaTrader no acepta la orden «{nom}»: {err}'); continue
                 # el precio ya ha pasado por ahí: es la rotura de hoy. Quita la otra orden y entra al precio del momento
                 pos, ords = mias(e)
@@ -336,7 +384,7 @@ def paso(e, hoy, t0, ahora_srv):
         if puestas or dentro:
             S['pendientes'] = quedan; S['fase'] = 'dentro' if dentro else 'puesta'
             for o in (mias(e)[1] if dentro else []): enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
-            decir(f'[{e["nombre"]}] Vela de las 9:30: máximo {hi:.{dg}f}, mínimo {lo:.{dg}f}. ' + ('Dentro: ' if dentro else 'Pongo: ') + ('; '.join(puestas) or 'ha saltado una orden') + '.', aviso_entrada(e, pos[0]) if dentro and (pos := mias(e)[0]) else None)
+            decir(f'[{e["nombre"]}] {"Caja de Tokio" if e.get("caja") else "Vela de las 9:30"}: máximo {hi:.{dg}f}, mínimo {lo:.{dg}f}. ' + ('Dentro: ' if dentro else 'Pongo: ') + ('; '.join(puestas) or 'ha saltado una orden') + '.', aviso_entrada(e, pos[0]) if dentro and (pos := mias(e)[0]) else None)
         else: S['fase'] = 'error'
         return
     if S['fase'] in ('puesta', 'dentro'):
@@ -346,9 +394,13 @@ def paso(e, hoy, t0, ahora_srv):
             S['fase'] = 'dentro'
             if pos: p = pos[0]; decir(f'[{e["nombre"]}] Ha roto por {"arriba: compro" if p.type == mt5.POSITION_TYPE_BUY else "abajo: vendo"} a {p.price_open}. Cancelo la otra orden.', aviso_entrada(e, p))
             else: decir(f'[{e["nombre"]}] Una orden ha saltado y ya se ha cerrado. Cancelo la otra.')
-        if pared >= fin: cerrar_todo(e, 'es la hora de cerrar: 15:55 en Nueva York, 21:55 en España'); S['fase'] = 'cerrando'; return  # reloj de la pared: con el de los precios retrasados, la bolsa ya estaría cerrada
+        if S['fase'] == 'puesta' and e.get('caduca') and pared >= t0 + lista(e) + e['caduca']:  # no ha roto a tiempo: fuera órdenes
+            for o in ords: enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
+            if not any(mias(e)): S['fase'] = 'sin romper'; decir(f'[{e["nombre"]}] No ha roto antes de las {en_espana(t0 + lista(e) + e["caduca"])}: quito las órdenes y hoy no hay operación.')
+            return
+        if pared >= fin: cerrar_todo(e, f'es la hora de cerrar: las {en_espana(fin)} en España'); S['fase'] = 'cerrando'; return  # reloj de la pared: con el de los precios retrasados, la bolsa ya estaría cerrada
         if S['fase'] == 'dentro' and not pos:
-            ds = [d for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []) if d.magic == e['magia']]
+            ds = [d for d in (mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []) if d.magic == e['magia']]
             if not any(d.entry != mt5.DEAL_ENTRY_IN for d in ds):  # aún no consta la salida: puede ser que MetaTrader tarde en contarlo
                 S.setdefault('sin_pos', pared)
                 if pared - S['sin_pos'] < 60: return
@@ -360,7 +412,7 @@ def paso(e, hoy, t0, ahora_srv):
         pos, ords = mias(e)
         if pos or ords: cerrar_todo(e, 'sigue abierta a la hora de cerrar'); return
         r = resultado_dia(e, t0); S['fase'] = 'hecho'; S['resultado'] = r
-        decir(f'[{e["nombre"]}] Día terminado: {r:+.2f} €.', aviso_cierre(e, r, t0, por_hora=True)) if r else decir(f'[{e["nombre"]}] Día terminado sin operación: el precio no rompió la vela.')
+        decir(f'[{e["nombre"]}] Día terminado: {r:+.2f} €.', aviso_cierre(e, r, t0, por_hora=True)) if r else decir(f'[{e["nombre"]}] Día terminado sin operación: el precio no rompió {que(e)}.')
 
 # ---------- Bucle ----------
 aviso = None
@@ -383,7 +435,7 @@ def bucle():
                     for e in ESTRATEGIAS:
                         try: paso(e, hoy, t0, ahora_srv)
                         except Exception as x: problema(f'[{e["nombre"]}] Error: {x}')
-                    if t0 + 290 <= ahora_srv <= t0 + 1800: espera = 2  # justo al cerrar la vela (o la que llega con retraso), mira cada 2 s
+                    if any(t0 + lista(e) - 10 <= ahora_srv <= t0 + lista(e) + 1500 for e in ESTRATEGIAS): espera = 2  # justo al cerrar la vela (o la que llega con retraso), mira cada 2 s
                     E['apertura'] = t0 - desfase() * 3600
                 a = mt5.account_info(); E['cuenta'] = {'servidor': a.server, 'demo': a.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO, 'saldo': a.balance, 'valor': a.equity, 'moneda': a.currency}
             E['aviso'] = m; E['latido'] = time.time()
@@ -392,7 +444,8 @@ def bucle():
             decir(f'Error en la vuelta: {x}'); espera = 30
         time.sleep(espera)
 
-FINALES = ('hecho', 'tarde', 'sin vela', 'sin rango', 'sin volumen', 'error', 'sin operación')
+TITULO = 'Caja de Tokio en el yen' if ES_YEN else 'Primera vela de Nueva York'
+FINALES = ('hecho', 'tarde', 'sin vela', 'sin rango', 'sin volumen', 'error', 'sin operación', 'movida', 'sin romper', 'sin datos')
 def resumen_github(lineas):
     f = os.environ.get('GITHUB_STEP_SUMMARY')
     if f:
@@ -409,7 +462,8 @@ def prueba():
               f'Trading algorítmico encendido: {t.trade_allowed} · la cuenta deja operar a programas: {a.trade_allowed and a.trade_expert}',
               f'Seguro: {puede_operar() or "todo en orden, podría operar"}']
     hoy, t0 = apertura_hoy()
-    lineas.append(f'Hoy ({hoy}): ' + ('no hay bolsa' if not t0 else f'la vela de las 9:30 de Nueva York es a las {dt.datetime.fromtimestamp(t0, dt.UTC):%H:%M} del servidor'))
+    lineas.append(f'Hoy ({hoy}): ' + ('no hay bolsa' if not t0 else f'{que(ESTRATEGIAS[0])} empieza a las {dt.datetime.fromtimestamp(t0, dt.UTC):%H:%M} del servidor, las {en_espana(t0)} en España'))
+    if ES_YEN and t0: lineas.append(f'Lo que se mueve el yen en una noche normal: {normal(YEN, t0)}')
     for e in ESTRATEGIAS:
         s = mt5.symbol_info(e['simbolo']); tk = mt5.symbol_info_tick(e['simbolo'])
         lineas.append(f'{e["simbolo"]}: {"se puede operar" if s and s.trade_mode == mt5.SYMBOL_TRADE_MODE_FULL else "NO se puede operar"} · precio {tk.bid if tk else "?"}')
@@ -431,24 +485,24 @@ def nube():
     m = puede_operar()
     if m: problema('No opero: ' + m); resumen_github(['No opera: ' + m]); sys.exit(1)
     hoy, t0 = apertura_hoy()
-    if not t0: decir('Hoy no hay bolsa en Nueva York.'); return
-    ahora_srv = int(time.time() + desfase() * 3600)
-    if ahora_srv < t0 - 75 * 60: decir('Aún falta más de una hora para la vela: este arranque no es el de hoy (el otro horario es por el cambio de hora).'); return
-    if ahora_srv > t0 + 300 + TARDE_MIN * 60: problema('GitHub me ha arrancado tarde: la vela de hoy ya pasó y no opero.'); resumen_github(['Arrancó tarde: hoy no opera.']); return
+    if not t0: decir('Hoy no hay mercado.'); return
+    ahora_srv = int(time.time() + desfase() * 3600); toca = t0 + lista(ESTRATEGIAS[0])
+    if ahora_srv < toca - 80 * 60: decir('Aún falta más de una hora: este arranque no es el de hoy (el otro horario es por el cambio de hora).'); return
+    if ahora_srv > toca + TARDE_MIN * 60: problema(f'GitHub me ha arrancado tarde: {que(ESTRATEGIAS[0])} de hoy ya pasó y no opero.'); resumen_github(['Arrancó tarde: hoy no opera.']); return
     limpiar_viejas(t0)
     LIMITE = int(ARRANQUE + desfase() * 3600 + 340 * 60)  # el trabajo de GitHub empieza unos minutos antes y muere a los 358 min
     vigilar(hoy, t0)
     if any(E['dias'].get(str(hoy), {}).get(e['id'], {}).get('fase') not in FINALES for e in ESTRATEGIAS):
-        decir('Se acaba mi turno en GitHub (6 horas como mucho). Lo abierto se queda en MetaTrader con su stop y su objetivo, y llamo al turno de cierre de las 21:55.')
+        decir('Se acaba mi turno en GitHub (6 horas como mucho). Lo abierto se queda en MetaTrader con su stop y su objetivo, y llamo al turno de cierre de las {}.'.format(en_espana(t0 + cierre(ESTRATEGIAS[0]))))
         salida_github('relevo', 'si'); salida_github('hora', int(time.time() + desfase() * 3600))
-    resumen(hoy, '### Primera vela de Nueva York (demo) · turno de la vela')
+    resumen(hoy, f'### {TITULO} (demo) · primer turno')
 
 def cerradas_en_el_cambio(t0):
     """Entre un turno y otro pasan unos minutos sin bot: si justo entonces saltó un stop o un objetivo, avisa ahora."""
     desde = os.environ.get('MT5_RELEVO', '')
     if not desde.isdigit(): return
-    ds = mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(t0 + 8 * 3600, dt.UTC)) or []
     for e in ESTRATEGIAS:
+        ds = mt5.history_deals_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []
         if not mias(e)[0] and any(d.magic == e['magia'] and d.entry != mt5.DEAL_ENTRY_IN and d.time >= int(desde) for d in ds):
             r = resultado_dia(e, t0); decir(f'[{e["nombre"]}] Se cerró entre un turno y otro: {r:+.2f} €.', aviso_cierre(e, r, t0))
 
@@ -467,8 +521,18 @@ def turno_cierre():
     limpiar_viejas(t0)
     cerradas_en_el_cambio(t0)
     if not any(sum(map(len, mias(e))) for e in ESTRATEGIAS): decir('No queda nada abierto de hoy: no hay nada que cerrar.'); resumen(hoy, '### Turno de cierre: no quedaba nada abierto'); return
-    vigilar(hoy, t0, hasta=t0 + CIERRE_MIN * 60 + 20 * 60)
-    resumen(hoy, '### Primera vela de Nueva York (demo) · turno de cierre')
+    vigilar(hoy, t0, hasta=t0 + cierre(ESTRATEGIAS[0]) + 20 * 60)
+    resumen(hoy, f'### {TITULO} (demo) · turno de cierre')
+
+_web = {'fases': None, 'cuando': 0}
+@sin_romper
+def a_la_web(hoy, ya=False):
+    """Publica cómo van las tres estrategias cuando cambia algo, y cada 15 minutos si hay una operación abierta."""
+    if MODO not in ('nube', 'cierre'): return
+    D = E['dias'].get(str(hoy), {}); fases = {e['id']: D.get(e['id'], {}).get('fase') for e in ESTRATEGIAS}
+    if not ya and fases == _web['fases'] and not ('dentro' in fases.values() and time.time() - _web['cuando'] > 900): return
+    _web.update(fases=fases, cuando=time.time())
+    mt5_datos.publicar(mt5_datos.juntar(mt5, TODAS), {str(hoy): fases})
 
 def vigilar(hoy, t0, hasta=None):
     while True:
@@ -476,10 +540,11 @@ def vigilar(hoy, t0, hasta=None):
         for e in ESTRATEGIAS:
             try: paso(e, hoy, t0, ahora_srv)
             except Exception as x: problema(f'[{e["nombre"]}] Error: {x}')
+        a_la_web(hoy)
         if all(E['dias'].get(str(hoy), {}).get(e['id'], {}).get('fase') in FINALES for e in ESTRATEGIAS): break
         if LIMITE and ahora_srv > LIMITE: break
-        if hasta and ahora_srv > hasta: problema('Son más de las 22:10 y no he podido cerrar todo: míralo en MetaTrader.'); break
-        time.sleep(2 if t0 + 290 <= ahora_srv <= t0 + 1800 else 10)
+        if hasta and ahora_srv > hasta: problema('Ya ha pasado la hora de cerrar y no he podido cerrar todo: míralo en MetaTrader.'); break
+        time.sleep(2 if any(t0 + lista(e) - 10 <= ahora_srv <= t0 + lista(e) + 1500 for e in ESTRATEGIAS) else 10)
 
 def salida_github(clave, valor):
     f = os.environ.get('GITHUB_OUTPUT')
@@ -491,7 +556,8 @@ def resumen(hoy, titulo):
     lineas = [titulo] + [f'- {e["nombre"]}: {D.get(e["id"], {}).get("fase")} · resultado {D.get(e["id"], {}).get("resultado", 0):+.2f} €' for e in ESTRATEGIAS]
     lineas += ['', '#### Lo que ha pasado'] + ['- ' + x['texto'] for x in reversed(E['mensajes'])]
     resumen_github(lineas)
-    mt5.shutdown()
+    a_la_web(hoy, ya=True)
+    mt5.shutdown(); mt5_datos.esperar()
 
 class Web(BaseHTTPRequestHandler):
     def do_GET(self):

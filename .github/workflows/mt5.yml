@@ -7,8 +7,11 @@
 # en MetaTrader. El PC de casa puede estar apagado.
 # Lo lanza el despertador (cadena.yml) entre 45 y 12 minutos antes de la apertura; el horario de abajo es solo por si acaso.
 # El bot se niega a operar si la cuenta no es demo.
+# Con «yen» hace la caja de Tokio en el dólar/yen: arranca hacia las 4:30, pone las órdenes a las 5:00 y cierra a las 11:00
+# (hora de España), también en dos turnos. Nunca coincide con el oro y TQQQ.
+# Las operaciones de las tres se guardan en la rama «mt5-datos», que es lo que lee la web para compararlas (metatrader.html).
 name: MetaTrader primera vela (demo)
-run-name: ${{ inputs.prueba && 'Prueba de conexión MetaTrader' || inputs.cierre && 'MetaTrader cierre de las 21:55' || 'MetaTrader primera vela' }}
+run-name: ${{ inputs.prueba && 'Prueba de conexión MetaTrader' || (inputs.yen && inputs.cierre) && 'MetaTrader yen, cierre de las 11:00' || (inputs.yen || github.event.schedule == '20 2,3 * * 1-5') && 'MetaTrader yen' || inputs.cierre && 'MetaTrader cierre de las 21:55' || 'MetaTrader primera vela' }}
 
 on:
   workflow_dispatch:
@@ -21,15 +24,20 @@ on:
         description: 'Turno de cierre de las 21:55 (lo lanza el turno de la vela)'
         type: boolean
         default: false
+      yen:
+        description: 'La caja de Tokio en el yen, en vez del oro y TQQQ'
+        type: boolean
+        default: false
       relevo:
         description: 'Hora a la que acabó el turno de la vela (la pone el bot)'
         type: string
         default: ''
   schedule:
+    - cron: '20 2,3 * * 1-5'    # yen: 40 min antes de que acabe la caja de Tokio (uno vale en verano y el otro en invierno)
     - cron: '55 12,13 * * 1-5'  # 35 min antes de la apertura (uno vale en invierno y el otro en verano)
 
 concurrency:
-  group: mt5-${{ inputs.cierre && 'cierre' || 'vela' }}
+  group: mt5-${{ (inputs.yen || github.event.schedule == '20 2,3 * * 1-5') && 'yen-' || '' }}${{ inputs.cierre && 'cierre' || 'vela' }}
   cancel-in-progress: false
 
 jobs:
@@ -37,11 +45,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 358
     permissions:
-      contents: read
+      contents: write  # para guardar las operaciones en la rama mt5-datos (la web que las compara)
       actions: write   # para lanzar el turno de cierre
     env:
       PRUEBA: ${{ inputs.prueba && 'si' || 'no' }}
       CIERRE: ${{ !inputs.prueba && inputs.cierre && 'si' || 'no' }}
+      YEN: ${{ (inputs.yen || github.event.schedule == '20 2,3 * * 1-5') && 'si' || 'no' }}
       DESDE: '2026-12-21'   # el primer día que opera en la nube (antes operaba el bot del PC: así no operan los dos)
     steps:
       - name: ¿Toca hoy y a esta hora?
@@ -52,9 +61,15 @@ jobs:
           $falta = ($ny.Date.AddHours(9.5) - $ny).TotalMinutes
           $finde = $ny.DayOfWeek -in 'Saturday', 'Sunday'
           $empezado = $ny.Date -ge [datetime]::ParseExact($env:DESDE, 'yyyy-MM-dd', $null)
-          if ($env:CIERRE -eq 'si') { $toca = $empezado -and -not $finde -and $falta -le -150 -and $falta -ge -380 }  # turno de cierre: de 12:00 a 15:50 en Nueva York
+          if ($env:YEN -eq 'si') {  # el reloj del servidor va 7 horas por delante de Nueva York; la caja acaba allí a las 6:00
+            $srv = $ny.AddHours(7); $falta = ($srv.Date.AddHours(6) - $srv).TotalMinutes
+            $finde = $srv.DayOfWeek -in 'Saturday', 'Sunday'
+            if ($env:CIERRE -eq 'si') { $toca = -not $finde -and $falta -le -120 -and $falta -ge -375 }  # turno de cierre: de 8:00 a 12:15 del servidor
+            else { $toca = $env:PRUEBA -eq 'si' -or (-not $finde -and $falta -le 75 -and $falta -ge -7) }
+          }
+          elseif ($env:CIERRE -eq 'si') { $toca = $empezado -and -not $finde -and $falta -le -150 -and $falta -ge -380 }  # turno de cierre: de 12:00 a 15:50 en Nueva York
           else { $toca = $env:PRUEBA -eq 'si' -or ($empezado -and -not $finde -and $falta -le 75 -and $falta -ge -12) }
-          "En Nueva York son las $($ny.ToString('HH:mm')) ($($ny.DayOfWeek)); faltan $([int]$falta) min para la apertura. ¿Toca? $toca"
+          "En Nueva York son las $($ny.ToString('HH:mm')) ($($ny.DayOfWeek)); faltan $([int]$falta) min para la hora de operar. ¿Toca? $toca"
           "toca=$($toca.ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
       - uses: actions/checkout@v7
@@ -101,7 +116,7 @@ jobs:
           Remove-Item $ini
           "MetaTrader abierto"
 
-      - name: Primera vela de Nueva York
+      - name: Operar (primera vela de Nueva York o caja de Tokio)
         id: bot
         if: steps.toca.outputs.toca == 'true'
         env:
@@ -111,6 +126,8 @@ jobs:
           MT5_MODO: ${{ inputs.prueba && 'prueba' || inputs.cierre && 'cierre' || 'nube' }}
           AVISOS_TEMA: ${{ secrets.AVISOS_TEMA }}   # avisos al móvil con ntfy, el mismo canal que el bot de los 1000 €
           MT5_RELEVO: ${{ inputs.relevo }}
+          MT5_BOT: ${{ env.YEN == 'si' && 'yen' || '' }}
+          GH_TOKEN: ${{ github.token }}   # solo para guardar las operaciones en la rama mt5-datos
           PYTHONIOENCODING: utf-8
         run: python -u src/mt5_orb.py
 
@@ -118,7 +135,7 @@ jobs:
         if: steps.toca.outputs.toca == 'true' && steps.bot.outputs.relevo == 'si'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run mt5.yml --repo ${{ github.repository }} --ref main -f prueba=false -f cierre=true -f relevo=${{ steps.bot.outputs.hora }}
+        run: gh workflow run mt5.yml --repo ${{ github.repository }} --ref main -f prueba=false -f cierre=true -f yen=${{ env.YEN == 'si' }} -f relevo=${{ steps.bot.outputs.hora }}
 
       - name: Avisar al móvil si algo ha fallado
         if: failure()

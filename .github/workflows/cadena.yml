@@ -71,6 +71,15 @@ jobs:
             hoy=$(gh run list --workflow mt5.yml --limit 10 --json createdAt,displayTitle --jq "[.[] | select(.displayTitle == \"MetaTrader primera vela\" and (.createdAt | fromdateiso8601) > (now - 3000))] | length" || echo 1)
             if [ "$hoy" = 0 ]; then gh workflow run mt5.yml --ref main -f prueba=false || echo "No he podido lanzar MetaTrader"; fi
           fi
+          # El yen (la misma mt5.yml con yen=true): entre 45 y 12 minutos antes de que acabe la caja de Tokio,
+          # que son las 23:00 de Nueva York (las 5:00 en España), de domingo a jueves allí
+          caja=$(TZ=America/New_York date -d "$(TZ=America/New_York date +%F) 23:00" +%s)
+          falta=$(( ( caja - $(date -u +%s) ) / 60 ))
+          echo "Faltan $falta minutos para que acabe la caja de Tokio"
+          if [ "$dia" != 5 ] && [ "$dia" != 6 ] && [ "$falta" -le 45 ] && [ "$falta" -ge 12 ]; then
+            hoy=$(gh run list --workflow mt5.yml --limit 10 --json createdAt,displayTitle --jq "[.[] | select(.displayTitle == \"MetaTrader yen\" and (.createdAt | fromdateiso8601) > (now - 3000))] | length" || echo 1)
+            if [ "$hoy" = 0 ]; then gh workflow run mt5.yml --ref main -f prueba=false -f yen=true || echo "No he podido lanzar el yen"; fi
+          fi
           if [ "$min" -lt 15 ]; then
             echo "El entorno 'espera' no tiene el Wait timer de 25 minutos: la cadena se para para no ir en bucle."
             exit 0
