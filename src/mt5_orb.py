@@ -36,7 +36,7 @@ ESTRATEGIAS = [
     {'id': 'tqqq', 'simbolo': 'TQQQ', 'R': 10, 'magia': 930102, 'nombre': 'TQQQ primera vela ×10'},
 ]
 # caja, caduca y cierre, en segundos: lo que dura la caja, cuánto valen las órdenes después, y cuándo cierra contando desde que empieza la caja
-YEN = {'id': 'yen', 'simbolo': 'USDJPY', 'R': None, 'magia': 930103, 'nombre': 'Yen caja de Tokio', 'caja': 3 * 3600, 'caduca': 3 * 3600, 'cierre': 9 * 3600, 'media': 20}
+YEN = {'id': 'yen', 'simbolo': 'USDJPY', 'R': None, 'magia': 930103, 'nombre': 'Yen caja de Tokio', 'caja': 3 * 3600, 'caduca': 3 * 3600, 'cierre': 9 * 3600, 'media': 20, 'garantia': 0.8}  # opera sola: puede usar más garantía
 TODAS = ESTRATEGIAS + [YEN]
 ES_YEN = os.environ.get('MT5_BOT') == 'yen'
 if ES_YEN: ESTRATEGIAS = [YEN]
@@ -50,7 +50,13 @@ LIMITE = None     # en la nube: hora del servidor a la que acaba el turno (GitHu
 
 def hora(): return time.strftime('%H:%M:%S')
 def lista(e): return e.get('caja', 300)                # segundos desde t0 hasta que la vela (o la caja) está completa
-def cierre(e): return e.get('cierre', CIERRE_MIN * 60)  # segundos desde t0 hasta la hora de cerrar
+def media_sesion(d):
+    """Días en que la bolsa de Nueva York cierra a las 13:00 de allí (19:00 en España): la víspera del 4 de julio, el viernes
+    después de Acción de Gracias y Nochebuena. (Si caen en festivo o fin de semana no hay bolsa y da igual.)"""
+    return (d.month, d.day) in ((7, 3), (12, 24)) or (d.month == 11 and d.weekday() == 4 and 23 <= d.day <= 29)
+def cierre(e):
+    """Segundos desde t0 hasta la hora de cerrar: siempre 5 minutos antes de que cierre la bolsa (el yen, a las 11:00 de España)."""
+    return e.get('cierre') or (CIERRE_MIN * 60 if not media_sesion(dt.datetime.now(NY).date()) else (3 * 60 + 25) * 60)
 def fin_dia(e, t0): return t0 + max(8 * 3600, cierre(e) + 2 * 3600)
 def que(e): return 'la caja de Tokio' if e.get('caja') else 'la vela de las 9:30'
 def objetivo(e, entrada, stop, signo): return entrada + e['R'] * abs(entrada - stop) * signo if e['R'] else 0.0  # 0 = sin objetivo
@@ -219,16 +225,27 @@ def relleno(s):
     return mt5.ORDER_FILLING_FOK if s.filling_mode & 1 else mt5.ORDER_FILLING_IOC if s.filling_mode & 2 else mt5.ORDER_FILLING_RETURN
 
 def volumen(e, entrada, stop):
-    """Lotes para perder el 1 % de la cuenta si salta el stop, sin pasar del 45 % de la cuenta en garantía."""
+    """Lotes para perder el 1 % de la cuenta si salta el stop, sin pasar del 45 % de la cuenta en garantía (el yen, del 80 %).
+    MetaTrader pide más garantía por lote cuanto mayor es la cantidad (en el yen, el triple a partir de 5 lotes), así que hay
+    que preguntarle por la cantidad entera: calcularla con un lote y multiplicar se queda corto y luego rechaza la orden."""
     s, a = mt5.symbol_info(e['simbolo']), mt5.account_info()
     p1 = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, e['simbolo'], 1.0, entrada, stop)
     if not p1: return 0, 'no sé cuánto se pierde por lote'
     v = a.equity * RIESGO / abs(p1)
-    m1 = mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, e['simbolo'], 1.0, entrada)
-    nota = ''
-    if m1 and v * m1 > a.equity * MARGEN_MAX: v = a.equity * MARGEN_MAX / m1; nota = ' (limitado por la garantía: arriesga menos del 1 %)'
-    v = int(v / s.volume_step) * s.volume_step
-    v = min(round(v, 6), s.volume_max)
+    nota = ''; tope = a.equity * e.get('garantia', MARGEN_MAX)
+    pasos = int(min(v, s.volume_max) / s.volume_step + 1e-9)
+    def cabe(n):
+        m = mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, e['simbolo'], round(n * s.volume_step, 6), entrada)
+        return m is not None and m <= tope
+    if pasos and not cabe(pasos):  # busca la cantidad más grande que cabe
+        bien, mal = 0, pasos
+        while mal - bien > 1:
+            n = (bien + mal) // 2
+            if cabe(n): bien = n
+            else: mal = n
+        pasos = bien; nota = ' (limitado por la garantía: arriesga menos del 1 %)'
+        if not pasos: return 0, 'MetaTrader no me dice la garantía o no hay dinero ni para el lote mínimo'
+    v = round(pasos * s.volume_step, 6)
     if v < s.volume_min: return 0, 'el stop es tan grande que ni el lote mínimo cabe en el 1 %'
     return v, nota
 
@@ -286,6 +303,11 @@ def orden_rotura(e, req):
         if falta <= 0 or falta > 2 * s.trade_stops_level * s.point: return 'ya', err  # ha roto (o rompió ya y aquí se ve con retraso)
         time.sleep(1)  # está pegado al precio de la orden y MetaTrader no la deja tan cerca: prueba otra vez
     return 'ya', err
+
+def rechazada(e, t0):
+    """La orden de hoy que MetaTrader ha borrado justo al saltar (por ejemplo, porque no llega el dinero para la garantía)."""
+    os_ = mt5.history_orders_get(dt.datetime.fromtimestamp(t0, dt.UTC), dt.datetime.fromtimestamp(fin_dia(e, t0), dt.UTC)) or []
+    return next((o for o in os_ if o.magic == e['magia'] and o.state == mt5.ORDER_STATE_REJECTED and o.type in (mt5.ORDER_TYPE_BUY_STOP, mt5.ORDER_TYPE_SELL_STOP)), None)
 
 def cerrar_todo(e, motivo):
     s = mt5.symbol_info(e['simbolo']); pos, ords = mias(e)
@@ -393,6 +415,11 @@ def paso(e, hoy, t0, ahora_srv):
             for o in ords: enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
             S['fase'] = 'dentro'
             if pos: p = pos[0]; decir(f'[{e["nombre"]}] Ha roto por {"arriba: compro" if p.type == mt5.POSITION_TYPE_BUY else "abajo: vendo"} a {p.price_open}. Cancelo la otra orden.', aviso_entrada(e, p))
+            elif (o := rechazada(e, t0)) and not S.get('reintento'):  # ha roto, pero MetaTrader no la ha dejado entrar: entra al precio del momento
+                S['reintento'] = True; compra = o.type == mt5.ORDER_TYPE_BUY_STOP
+                txt, err = entrar_ya(e, compra, o.sl)
+                if not txt: S['fase'] = 'error'; problema(f'[{e["nombre"]}] MetaTrader ha rechazado la orden al saltar ({o.comment}) y no he podido entrar: {err}'); return
+                pos = mias(e)[0]; decir(f'[{e["nombre"]}] MetaTrader ha rechazado la orden al saltar ({o.comment}): entro al precio del momento, {txt}.', aviso_entrada(e, pos[0]) if pos else None)
             else: decir(f'[{e["nombre"]}] Una orden ha saltado y ya se ha cerrado. Cancelo la otra.')
         if S['fase'] == 'puesta' and e.get('caduca') and pared >= t0 + lista(e) + e['caduca']:  # no ha roto a tiempo: fuera órdenes
             for o in ords: enviar({'action': mt5.TRADE_ACTION_REMOVE, 'order': o.ticket})
